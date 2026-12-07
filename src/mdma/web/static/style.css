@@ -1,0 +1,102 @@
+:root {
+  color-scheme: light dark;
+  --testo: #1d2327;
+  --sfondo: #fafaf8;
+  --riquadro: #ffffff;
+  --bordo: #c9ccd1;
+  --accento: #2457c5;
+  --errore: #b3261e;
+  --ok: #1e7a3c;
+  --nota: #5c636b;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --testo: #e8e8e6;
+    --sfondo: #17181a;
+    --riquadro: #212326;
+    --bordo: #464a50;
+    --accento: #8ab0ff;
+    --errore: #ff8a80;
+    --ok: #7ed49a;
+    --nota: #a3a9b1;
+  }
+}
+
+body {
+  margin: 0;
+  background: var(--sfondo);
+  color: var(--testo);
+  font: 16px/1.5 system-ui, sans-serif;
+}
+
+main { max-width: 46rem; margin: 0 auto; padding: 2rem 1rem; }
+h1 { margin: 0; }
+h1 span { font-weight: 400; font-size: 1.1rem; color: var(--nota); }
+.nota { color: var(--nota); margin-top: 0.25rem; }
+.errore { color: var(--errore); }
+[hidden] { display: none !important; }
+
+/* Nascosto alla vista ma ancora raggiungibile con la tastiera. */
+.nascosto { position: absolute; opacity: 0; width: 1px; height: 1px; }
+
+#zona {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  align-items: center;
+  padding: 2.5rem 1rem;
+  margin: 1rem 0;
+  border: 2px dashed var(--bordo);
+  border-radius: 12px;
+  background: var(--riquadro);
+  cursor: pointer;
+  text-align: center;
+}
+#zona.sopra, #zona:hover { border-color: var(--accento); }
+body:has(#file:focus-visible) #zona { outline: 3px solid var(--accento); }
+
+button, .pulsante {
+  font: inherit;
+  padding: 0.45rem 1rem;
+  border: 1px solid var(--accento);
+  border-radius: 8px;
+  background: var(--accento);
+  color: var(--sfondo);
+  cursor: pointer;
+  text-decoration: none;
+}
+button.secondario { background: transparent; color: var(--accento); }
+button:disabled { opacity: 0.45; cursor: default; }
+
+#elenco { list-style: none; padding: 0; }
+#elenco li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  align-items: center;
+  padding: 0.75rem 1rem;
+  margin-bottom: 0.5rem;
+  border: 1px solid var(--bordo);
+  border-radius: 8px;
+  background: var(--riquadro);
+}
+.nome { font-weight: 600; flex: 1 1 14rem; overflow-wrap: anywhere; }
+.stato.done { color: var(--ok); }
+.stato.error { color: var(--errore); }
+.dettaglio { flex-basis: 100%; color: var(--nota); margin: 0; }
+.dettaglio.errore { color: var(--errore); }
+progress { width: 8rem; }
+
+#anteprima header { display: flex; justify-content: space-between; align-items: center; }
+#anteprima h2 { font-size: 1.1rem; overflow-wrap: anywhere; }
+pre {
+  max-height: 60vh;
+  overflow: auto;
+  padding: 1rem;
+  border: 1px solid var(--bordo);
+  border-radius: 8px;
+  background: var(--riquadro);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

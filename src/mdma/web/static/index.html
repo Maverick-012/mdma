@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MDMA · da documento a Markdown</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <main>
+    <h1>MDMA <span>da documento a Markdown</span></h1>
+    <p class="nota">I file restano sul tuo computer.</p>
+
+    <label id="zona" for="file">
+      <strong>Trascina qui i file, o clicca per sceglierli</strong>
+      <span id="formati"></span>
+    </label>
+    <input id="file" type="file" multiple class="nascosto">
+
+    <button id="converti" disabled>Converti</button>
+    <p id="avviso-server" class="errore" role="alert" hidden>
+      Il programma non risponde. Controlla che la finestra di MDMA sia ancora aperta.
+    </p>
+
+    <ul id="elenco" aria-live="polite"></ul>
+    <button id="tutto" hidden>Scarica tutto (ZIP)</button>
+
+    <section id="anteprima" hidden>
+      <header>
+        <h2 id="anteprima-titolo"></h2>
+        <button id="chiudi" class="secondario">Chiudi</button>
+      </header>
+      <p id="anteprima-nota" class="nota" hidden>
+        Anteprima parziale: il file scaricato è completo.
+      </p>
+      <pre id="anteprima-testo"></pre>
+    </section>
+  </main>
+  <script src="/static/app.js"></script>
+</body>
+</html>

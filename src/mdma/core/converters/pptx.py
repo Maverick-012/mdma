@@ -25,18 +25,19 @@ class PptxConverter:
             count = len(presentation.slides)
         if not count:
             raise empty(source)
-        return Document(
-            title=source.path.stem,
-            source=source.path.name,
-            blocks=_slides(source, presentation),
-            pages=count,
+        document = Document(
+            title=source.path.stem, source=source.path.name, blocks=[], pages=count, total=count
         )
+        document.blocks = _slides(source, presentation, document)
+        return document
 
 
-def _slides(source, presentation) -> Iterator[str]:
+def _slides(source, presentation, document: Document) -> Iterator[str]:
     with reading(source):
         for number, slide in enumerate(presentation.slides, start=1):
-            yield _slide(number, slide)
+            text = _slide(number, slide)
+            document.done = number
+            yield text
 
 
 def _slide(number, slide) -> str:

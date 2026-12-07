@@ -15,6 +15,7 @@ def convert_file(
     overwrite: bool = False,
     registry: Registry | None = None,
     on_warning: Callable[[str], None] | None = None,
+    on_progress: Callable[[int, int], None] | None = None,
 ) -> Path:
     """Converte un file e restituisce il percorso del .md creato."""
     source = inspect_source(path)
@@ -28,10 +29,11 @@ def convert_file(
     try:
         folder.mkdir(parents=True, exist_ok=True)
         document = converter.convert(source)
-        write_markdown(document, destination)
+        write_markdown(document, destination, on_progress=on_progress)
     except OSError as error:
         raise OutputError(
-            f"Non riesco a scrivere «{destination}»: controlla la cartella e i permessi."
+            f"Non riesco a scrivere «{destination}»: controlla la cartella e i permessi. "
+            f"Dettaglio tecnico: {type(error).__name__}: {error}"
         ) from error
     if on_warning:
         for warning in document.warnings:

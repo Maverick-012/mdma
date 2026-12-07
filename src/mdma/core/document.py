@@ -17,5 +17,8 @@ class Document:
     blocks: Iterable[str]
     language: str | None = None
     pages: int | None = None
+    done: int = 0
+    total: int | None = None
+    """Avanzamento (slide, fogli...), aggiornato dal generatore. `None`: non misurabile."""
     warnings: list[str] = field(default_factory=list)
     """Avvisi per l'utente. Con `blocks` generatore sono completi solo a fine scrittura."""

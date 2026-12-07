@@ -154,3 +154,13 @@ def test_il_nucleo_non_importa_interfacce():
     )
 
     subprocess.run([sys.executable, "-c", code], check=True)
+
+
+def test_errore_di_scrittura_riporta_il_motivo_del_sistema(tmp_path, monkeypatch):
+    def denied(*args):
+        raise PermissionError(13, "Accesso negato")
+
+    monkeypatch.setattr("os.replace", denied)
+
+    with pytest.raises(OutputError, match="Dettaglio tecnico: PermissionError.*Accesso negato"):
+        convert_file(FIXTURES / "it.txt", output_dir=tmp_path)

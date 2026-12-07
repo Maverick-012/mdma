@@ -22,15 +22,16 @@ class XlsxConverter:
 
     def convert(self, source: Source) -> Document:
         document = Document(title=source.path.stem, source=source.path.name, blocks=[])
-        document.blocks = _sheets(source, document.warnings)
+        document.blocks = _sheets(source, document)
         return document
 
 
-def _sheets(source: Source, warnings: list[str]) -> Iterator[str]:
+def _sheets(source: Source, document: Document) -> Iterator[str]:
     with reading(source), open(source.path, "rb") as stream:
         # data_only: i risultati delle formule salvati da Excel, non le formule.
         workbook = openpyxl.load_workbook(stream, read_only=True, data_only=True)
         has_data = False
+        document.total = len(workbook.worksheets)
         for sheet in workbook.worksheets:
             # Le dimensioni dichiarate nel file a volte sono sbagliate.
             sheet.reset_dimensions()
@@ -39,9 +40,10 @@ def _sheets(source: Source, warnings: list[str]) -> Iterator[str]:
             header = next(rows, None)
             if header is None:
                 yield "(foglio vuoto)\n\n"
-                continue
-            has_data = True
-            yield from _tables(sheet.title, header, rows, warnings)
+            else:
+                has_data = True
+                yield from _tables(sheet.title, header, rows, document.warnings)
+            document.done += 1
         workbook.close()
         if not has_data:
             raise empty(source)

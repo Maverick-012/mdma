@@ -3,6 +3,7 @@
 import json
 import os
 import tempfile
+from collections.abc import Callable
 from datetime import date
 from pathlib import Path
 
@@ -25,7 +26,12 @@ def _header(document: Document, today: date) -> str:
     return "\n".join(lines) + "\n\n"
 
 
-def write_markdown(document: Document, destination: Path, today: date | None = None) -> None:
+def write_markdown(
+    document: Document,
+    destination: Path,
+    today: date | None = None,
+    on_progress: Callable[[int, int], None] | None = None,
+) -> None:
     """Scrive il documento in UTF-8. Se qualcosa fallisce, non lascia file a metà."""
     handle, temporary = tempfile.mkstemp(dir=destination.parent, suffix=".tmp")
     try:
@@ -36,6 +42,11 @@ def write_markdown(document: Document, destination: Path, today: date | None = N
                 if block:
                     output.write(block)
                     last = block[-1]
+                if on_progress and document.total:
+                    on_progress(document.done, document.total)
+            # Il generatore può avanzare ancora dopo l'ultimo blocco.
+            if on_progress and document.total:
+                on_progress(document.done, document.total)
             if last != "\n":
                 output.write("\n")
         os.replace(temporary, destination)
