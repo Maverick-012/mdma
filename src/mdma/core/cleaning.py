@@ -16,6 +16,7 @@ MIN_SHARE = 0.4
 LONG_KEY = 20
 """Una testata lunga e già riconosciuta si toglie ovunque (tranne che in copertina)."""
 SIMILAR = 0.82
+MAX_GROUPS = 150
 PAGE_NUMBER = re.compile(
     r"^\W*(?:(?:pag(?:ina|e)?|seite|p)\.?\s*)?(?:\d{1,4}|[ivxl]{1,6})\W*$", re.I
 )
@@ -31,12 +32,19 @@ def _edges(page: list[dict]) -> list[int]:
 
 
 def _same(key: str, header: str) -> bool:
+    if key == header:
+        return True
+    shorter, longer = sorted((len(key), len(header)))
+    if shorter < 0.55 * longer:
+        return False
     matcher = SequenceMatcher(None, key, header, autojunk=False)
-    if key == header or matcher.ratio() >= SIMILAR:
+    # Controllo rapido: sotto questa soglia nessuna delle due regole può riuscire.
+    if matcher.quick_ratio() < 0.6:
+        return False
+    if matcher.ratio() >= SIMILAR:
         return True
     # La lettura di una riga storta spesso ne perde l'inizio o la fine.
-    shorter = min(len(key), len(header))
-    if shorter < LONG_KEY or shorter < 0.55 * max(len(key), len(header)):
+    if shorter < LONG_KEY:
         return False
     return sum(block.size for block in matcher.get_matching_blocks()) >= 0.85 * shorter
 
@@ -68,6 +76,10 @@ def find_running_lines(pages: Iterable[list[dict]]) -> Callable[[list[dict]], li
             if group[0] not in seen:
                 group[1] += 1
                 seen.add(group[0])
+        # Una testata torna spesso: le righe viste una volta sola si possono dimenticare,
+        # altrimenti i confronti crescono con il quadrato delle pagine.
+        if len(groups) > MAX_GROUPS:
+            groups[:] = [group for group in groups if group[1] > 1]
 
     needed = max(MIN_PAGES, count * MIN_SHARE)
     repeated = [group for group in groups if group[1] >= needed]

@@ -19,6 +19,7 @@ Converte un documento in un file Markdown (.md).
 Opzioni:
   -o, --cartella CARTELLA  dove salvare il .md (predefinito: accanto all'originale)
   --sovrascrivi            sostituisce il .md se esiste già
+  --dividi                 un file per capitolo, in una cartella con l'indice
   --lingua LINGUE          it, en, fr, de (anche più di una: it,en); predefinito: auto
   --ocr MODO               auto (predefinito), si (tutte le pagine), no
   --pagine INTERVALLO      solo alcune pagine di un PDF, per esempio 1-10,15
@@ -44,13 +45,17 @@ def convert(
     language: Annotated[str | None, typer.Option("--lingua")] = None,
     ocr: Annotated[str, typer.Option("--ocr")] = "auto",
     pages: Annotated[str | None, typer.Option("--pagine")] = None,
+    split: Annotated[bool, typer.Option("--dividi")] = False,
     show_help: Annotated[bool, typer.Option("--help", callback=_show_help, is_eager=True)] = False,
 ) -> None:
     try:
         if ocr.lower() not in OCR_CHOICES:
             raise InvalidOptionError(f"Valore «{ocr}» non valido per --ocr: usa auto, si o no.")
         options = Options(
-            languages=parse_languages(language), ocr=OCR_CHOICES[ocr.lower()], pages=pages
+            languages=parse_languages(language),
+            ocr=OCR_CHOICES[ocr.lower()],
+            pages=pages,
+            split=split,
         )
         destination = convert_file(
             file,
@@ -93,7 +98,7 @@ class _Progress:
             remaining = f", circa {_duration(seconds)} rimanenti"
         end = "\n" if done == total else ""
         if done != getattr(self, "_last", None):
-            typer.echo(f"\rPagina {done} di {total}{remaining}    {end}", err=True, nl=False)
+            typer.echo(f"\rAvanzamento: {done} di {total}{remaining}    {end}", err=True, nl=False)
             self._last = done
 
 

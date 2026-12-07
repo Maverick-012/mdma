@@ -85,6 +85,7 @@ def create_app(manager: JobManager) -> FastAPI:
         language: str = "auto",
         ocr: str = "auto",
         pages: str = "",
+        split: bool = False,
     ):
         try:
             languages = parse_languages(language)
@@ -92,7 +93,7 @@ def create_app(manager: JobManager) -> FastAPI:
             raise HTTPException(422, str(error)) from error
         if ocr not in OCR_MODES:
             raise HTTPException(422, f"Opzione OCR «{ocr}» non valida.")
-        options = Options(languages=languages, ocr=ocr, pages=pages.strip() or None)
+        options = Options(languages=languages, ocr=ocr, pages=pages.strip() or None, split=split)
         job = manager.new_job(name, options)
         try:
             # Il corpo della richiesta è il file: arriva e si scrive a blocchi.
@@ -122,30 +123,42 @@ def create_app(manager: JobManager) -> FastAPI:
 
     @app.get("/api/jobs/{job_id}/preview")
     def preview(job_id: str):
-        with open(find_done(job_id).output_path, encoding="utf-8") as stream:
+        with open(find_done(job_id).preview_path, encoding="utf-8") as stream:
             text = stream.read(PREVIEW_CHARS)
             truncated = bool(stream.read(1))
         return {"text": text, "truncated": truncated}
 
-    @app.get("/api/jobs/{job_id}/download")
-    def download(job_id: str):
-        job = find_done(job_id)
-        return FileResponse(job.output_path, filename=job.output, media_type="text/markdown")
-
-    @app.get("/api/download.zip")
-    def download_zip(job_ids: list[str] = Query(alias="id")):  # noqa: B008
-        jobs = [find_done(job_id) for job_id in job_ids]
+    def zipped(jobs: list[Job], filename: str) -> FileResponse:
         handle, name = tempfile.mkstemp(dir=manager.workdir, suffix=".zip")
         used: set[str] = set()
         with open(handle, "wb") as output, zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED) as z:
             for job in jobs:
-                z.write(job.output_path, _unique(job.output, used))
+                folders: dict[str, str] = {}
+                for path, inside in job.results:
+                    folder, slash, rest = inside.partition("/")
+                    if slash:
+                        if folder not in folders:
+                            folders[folder] = _unique(folder, used)
+                        z.write(path, f"{folders[folder]}/{rest}")
+                    else:
+                        z.write(path, _unique(inside, used))
         return FileResponse(
             name,
-            filename="markdown.zip",
+            filename=filename,
             media_type="application/zip",
             background=BackgroundTask(Path(name).unlink, missing_ok=True),
         )
+
+    @app.get("/api/jobs/{job_id}/download")
+    def download(job_id: str):
+        job = find_done(job_id)
+        if job.output.endswith(".zip"):
+            return zipped([job], job.output)
+        return FileResponse(job.results[0][0], filename=job.output, media_type="text/markdown")
+
+    @app.get("/api/download.zip")
+    def download_zip(job_ids: list[str] = Query(alias="id")):  # noqa: B008
+        return zipped([find_done(job_id) for job_id in job_ids], "markdown.zip")
 
     app.mount("/static", StaticFiles(directory=STATIC), name="static")
     return app

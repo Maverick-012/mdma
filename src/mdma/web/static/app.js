@@ -223,7 +223,12 @@ $("zona").addEventListener("drop", (evento) => {
 });
 
 $("converti").addEventListener("click", () => {
-  const opzioni = { language: $("lingua").value, ocr: $("ocr").value, pages: $("pagine").value };
+  const opzioni = {
+    language: $("lingua").value,
+    ocr: $("ocr").value,
+    pages: $("pagine").value,
+    split: $("dividi").checked,
+  };
   for (const voce of voci.filter((v) => v.stato === "chosen")) {
     cambia(voce, { stato: "waiting", opzioni });
   }

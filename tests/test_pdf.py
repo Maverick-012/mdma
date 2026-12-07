@@ -250,7 +250,7 @@ def test_opzioni_dalla_riga_di_comando(tmp_path, capsys):
 
     assert code == 0
     assert "pagine: 1\n" in (tmp_path / "fr.md").read_text(encoding="utf-8")
-    assert "Pagina 1 di 1" in capsys.readouterr().err
+    assert "Avanzamento: 1 di 1" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize("args", [["--lingua", "es"], ["--ocr", "forse"], ["--pagine", "x"]])

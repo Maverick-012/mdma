@@ -15,6 +15,7 @@ from pathlib import Path
 from mdma.core.convert import convert_file
 from mdma.core.errors import MdmaError
 from mdma.core.options import Options
+from mdma.core.split import INDEX
 
 WORKDIR_PREFIX = "mdma-web-"
 HEARTBEAT_SECONDS = 60
@@ -56,7 +57,8 @@ def convert_worker(path: Path, output_dir: Path, pipe, options: Options) -> None
             on_warning=lambda text: pipe.send(("warning", text)),
             on_progress=lambda done, total: pipe.send(("progress", done, total)),
         )
-        pipe.send(("done", result.name))
+        # Una cartella di capitoli si scarica compressa.
+        pipe.send(("done", f"{result.name}.zip" if result.is_dir() else result.name))
     except MdmaError as error:
         pipe.send(("error", str(error)))
     except Exception as error:
@@ -83,8 +85,17 @@ class Job:
         return self.folder / "ingresso" / self.name
 
     @property
-    def output_path(self) -> Path:
-        return self.folder / "uscita" / (self.output or "")
+    def results(self) -> list[tuple[Path, str]]:
+        """I file prodotti, con il nome che avranno dentro uno ZIP."""
+        output = self.folder / "uscita"
+        return [
+            (path, path.relative_to(output).as_posix()) for path in sorted(output.rglob("*.md"))
+        ]
+
+    @property
+    def preview_path(self) -> Path:
+        files = self.results
+        return next((path for path, _ in files if path.name == INDEX), files[0][0])
 
     def public(self) -> dict:
         keys = ("id", "name", "state", "done", "total", "output", "error", "warnings")

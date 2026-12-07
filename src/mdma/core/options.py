@@ -15,6 +15,8 @@ class Options:
     ocr: str = "auto"
     pages: str | None = None
     """Per esempio «1-10,15». `None`: tutte."""
+    split: bool = False
+    """Un file per capitolo invece di un file unico."""
     workers: int | None = None
     """Pagine lette insieme dall'OCR. `None`: in base al computer."""
 
