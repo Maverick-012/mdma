@@ -6,6 +6,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from statistics import median
 
 from PIL import Image
 
@@ -83,21 +84,23 @@ class TesseractEngine:
 
 def _lines(tsv: str) -> list[dict]:
     """Raggruppa in righe le parole del formato TSV di Tesseract."""
-    rows: dict[tuple, list[tuple[str, float]]] = {}
+    rows: dict[tuple, list[tuple[str, float, int]]] = {}
     for row in tsv.splitlines()[1:]:
         fields = row.split("\t")
         if len(fields) < 12 or fields[0] != "5" or not fields[11].strip():
             continue
         block, paragraph, number = (int(value) for value in fields[2:5])
-        rows.setdefault((block, paragraph, number), []).append((fields[11], float(fields[10])))
+        word = (fields[11], float(fields[10]), int(fields[9]))
+        rows.setdefault((block, paragraph, number), []).append(word)
 
     lines = []
     paragraphs: dict[tuple, int] = {}
     for (block, paragraph, _), words in rows.items():
-        text = " ".join(word for word, _ in words)
-        confidence = sum(value for _, value in words) / len(words)
+        text = " ".join(word for word, _, _ in words)
+        confidence = sum(value for _, value, _ in words) / len(words)
         if confidence < MIN_CONFIDENCE or not any(character.isalnum() for character in text):
             continue
         key = paragraphs.setdefault((block, paragraph), len(paragraphs))
-        lines.append({"k": "line", "t": text, "s": 0, "p": key})
+        height = median(height for _, _, height in words)
+        lines.append({"k": "line", "t": text, "s": 0, "p": key, "h": height})
     return lines

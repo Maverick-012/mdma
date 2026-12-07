@@ -19,6 +19,7 @@ from mdma.core.cleaning import find_running_lines
 from mdma.core.detect import Source
 from mdma.core.document import Document
 from mdma.core.errors import CorruptFileError, EmptyFileError, OcrUnavailableError
+from mdma.core.headings import count_numbered, mark_headings
 from mdma.core.language import detect_language
 from mdma.core.ocr import default_engine
 from mdma.core.options import LANGUAGES, parse_pages
@@ -29,9 +30,10 @@ DPI = 200
 # Meno caratteri di così: la pagina è probabilmente un'immagine.
 MIN_TEXT = 20
 SAMPLES = 5
+NUMBERED_BOOK = 3
 NAMES = {"it": "italiano", "en": "inglese", "fr": "francese", "de": "tedesco"}
 # Cambiare quando cambia il modo di leggere le pagine: invalida quelle già salvate.
-READER_VERSION = 1
+READER_VERSION = 2
 
 
 class PdfConverter:
@@ -224,26 +226,45 @@ def _parts(cache: PageCache, pages: list[int]) -> Iterator[list[dict]]:
 def _write_pages(source, pages, plan, cache, document) -> Iterator[str]:
     clean = find_running_lines(_parts(cache, pages))
     sizes: Counter = Counter()
+    heights: Counter = Counter()
+    numbered = 0
     samples: list[str] = []
     for part in _parts(cache, pages):
         for item in part:
             if item["s"]:
                 sizes[item["s"]] += len(item["t"])
+            elif item.get("h"):
+                heights[item["h"]] += len(item["t"])
+        numbered += count_numbered(part)
         if len(samples) < 40:
             samples.append(" ".join(item["t"] for item in clean(part)))
     body_size = sizes.most_common(1)[0][0] if sizes else 0
+    body_height = _weighted_median(heights)
 
     chosen = source.options.languages
     document.language = (chosen[0] if len(chosen) == 1 else None) or detect_language(samples)
 
     written = False
     for part in _parts(cache, pages):
-        text = _markdown(clean(part), body_size)
+        items = clean(part)
+        if any("h" in item for item in items):
+            # In un libro con titoli numerati, l'altezza delle lettere fa solo danni.
+            items = mark_headings(items, body_height, use_size=numbered < NUMBERED_BOOK)
+        text = _markdown(items, body_size)
         if text:
             written = True
             yield text
     if not written:
         raise EmptyFileError(f"«{source.path.name}» è vuoto: non ho trovato testo da convertire.")
+
+
+def _weighted_median(values: Counter) -> float:
+    half, seen = sum(values.values()) / 2, 0
+    for value in sorted(values):
+        seen += values[value]
+        if seen >= half:
+            return value
+    return 0
 
 
 def _markdown(items: list[dict], body_size: float) -> str:
@@ -257,7 +278,7 @@ def _markdown(items: list[dict], body_size: float) -> str:
     blocks = []
     for lines in paragraphs:
         text = "\n".join(line["t"] for line in lines)
-        level = _heading_level(lines, body_size)
+        level = lines[0].get("level") or _heading_level(lines, body_size)
         blocks.append(f"{'#' * level} {' '.join(text.split())}" if level else text)
     return "".join(f"{block}\n\n" for block in blocks)
 
