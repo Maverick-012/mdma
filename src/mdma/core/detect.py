@@ -11,10 +11,12 @@ HEAD_SIZE = 4096
 
 @dataclass(frozen=True)
 class Source:
-    path: Path
+    path: Path | None
     extension: str
     head: bytes
     options: Options = Options()
+    url: str | None = None
+    """Per i link: in questo caso non c'è un file."""
 
 
 def inspect_source(path: Path, options: Options | None = None) -> Source:

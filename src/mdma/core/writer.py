@@ -18,6 +18,8 @@ def _header(document: Document, today: date) -> str:
         f"titolo: {json.dumps(document.title, ensure_ascii=False)}",
         f"fonte: {json.dumps(document.source, ensure_ascii=False)}",
     ]
+    for key, value in document.metadata.items():
+        lines.append(f"{key}: {json.dumps(value, ensure_ascii=False)}")
     if document.language:
         lines.append(f"lingua: {document.language}")
     lines.append(f"data: {today.isoformat()}")

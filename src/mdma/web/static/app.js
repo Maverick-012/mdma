@@ -41,6 +41,15 @@ function aggiungi(files) {
   aggiornaPulsanti();
 }
 
+function aggiungiLink(link) {
+  // Una voce senza file: il nome è il link, il resto funziona allo stesso modo.
+  const voce = { link, file: { name: link }, stato: "chosen", avvisi: [], riga: crea("li") };
+  voci.push(voce);
+  $("elenco").append(voce.riga);
+  disegna(voce);
+  aggiornaPulsanti();
+}
+
 function disegna(voce) {
   // Ridisegnare a ogni controllo toglierebbe il fuoco ai pulsanti.
   const firma = JSON.stringify([voce.stato, voce.fatti, voce.totale, voce.errore, voce.avvisi]);
@@ -48,7 +57,8 @@ function disegna(voce) {
   voce.firma = firma;
 
   const parti = [
-    crea("span", voce.file.name, "nome"),
+    // Per un video, a lavoro finito si mostra il titolo invece del link.
+    crea("span", (voce.link && voce.risultato) || voce.file.name, "nome"),
     crea("span", ETICHETTE[voce.stato], `stato ${voce.stato}`),
   ];
   if (voce.stato === "running" && voce.totale) {
@@ -104,6 +114,7 @@ function daServer(job) {
     fatti: job.done,
     totale: job.total,
     errore: job.error,
+    risultato: job.output,
     avvisi: job.warnings,
   };
 }
@@ -133,10 +144,13 @@ async function carica() {
     voce.interruttore = new AbortController();
     cambia(voce, { stato: "uploading" });
     try {
-      const parametri = new URLSearchParams({ name: voce.file.name, ...voce.opzioni });
-      const job = await chiedi(`/api/jobs?${parametri}`, {
+      const { language, split } = voce.opzioni;
+      const parametri = new URLSearchParams(
+        voce.link ? { url: voce.link, language, split } : { name: voce.file.name, ...voce.opzioni },
+      );
+      const job = await chiedi(`/api/${voce.link ? "youtube" : "jobs"}?${parametri}`, {
         method: "POST",
-        body: voce.file,
+        body: voce.link ? undefined : voce.file,
         signal: voce.interruttore.signal,
       });
       cambia(voce, daServer(job));
@@ -205,6 +219,13 @@ async function mostraAnteprima(voce) {
     cambia(voce, { errore: messaggio(errore) });
   }
 }
+
+$("modulo-link").addEventListener("submit", (evento) => {
+  evento.preventDefault();
+  const link = $("link").value.trim();
+  if (link) aggiungiLink(link);
+  $("link").value = "";
+});
 
 $("file").addEventListener("change", (evento) => {
   aggiungi(evento.target.files);

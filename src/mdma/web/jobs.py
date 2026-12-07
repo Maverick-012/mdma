@@ -2,7 +2,6 @@
 
 import multiprocessing
 import os
-import re
 import shutil
 import tempfile
 import threading
@@ -14,27 +13,14 @@ from pathlib import Path
 
 from mdma.core.convert import convert_file
 from mdma.core.errors import MdmaError
+from mdma.core.names import safe_name
 from mdma.core.options import Options
 from mdma.core.split import INDEX
 
 WORKDIR_PREFIX = "mdma-web-"
 HEARTBEAT_SECONDS = 60
 STALE_SECONDS = 10 * HEARTBEAT_SECONDS
-MAX_STEM = 115
 FINISHED = ("done", "error", "cancelled")
-_RESERVED = re.compile(r"(?i)^(con|prn|aux|nul|com\d|lpt\d)$")
-
-
-def safe_name(name: str) -> str:
-    """Nome di file senza percorsi né caratteri vietati su Windows."""
-    name = name.replace("\\", "/").rsplit("/", 1)[-1]
-    name = re.sub(r'[<>:"|?*\x00-\x1f]', "_", name).strip(" .")
-    if not name:
-        return "documento"
-    stem, extension = os.path.splitext(name)
-    if _RESERVED.match(stem):
-        stem = f"_{stem}"
-    return stem[:MAX_STEM] + extension[:10]
 
 
 def remove_stale_workdirs(parent: Path) -> None:
@@ -47,7 +33,7 @@ def remove_stale_workdirs(parent: Path) -> None:
             continue
 
 
-def convert_worker(path: Path, output_dir: Path, pipe, options: Options) -> None:
+def convert_worker(path: Path | str, output_dir: Path, pipe, options: Options) -> None:
     """Gira nel processo figlio e racconta al padre cosa succede."""
     try:
         result = convert_file(
@@ -71,6 +57,7 @@ class Job:
     name: str
     folder: Path
     options: Options = field(default_factory=Options)
+    url: str | None = None
     state: str = "queued"
     done: int = 0
     total: int | None = None
@@ -141,6 +128,18 @@ class JobManager:
         job.input_path.parent.mkdir(parents=True)
         return job
 
+    def new_link_job(self, url: str, options: Options | None = None) -> Job:
+        job_id = uuid.uuid4().hex
+        job = Job(
+            id=job_id,
+            name=url,
+            folder=self.workdir / job_id,
+            options=options or Options(),
+            url=url,
+        )
+        job.folder.mkdir()
+        return job
+
     def discard(self, job: Job) -> None:
         shutil.rmtree(job.folder, ignore_errors=True)
 
@@ -196,7 +195,7 @@ class JobManager:
         finally:
             # Prima si cancellano i file, poi si annuncia la fine: chi vede «pronto»
             # sa che il file caricato non c'è già più.
-            shutil.rmtree(job.input_path.parent, ignore_errors=True)
+            shutil.rmtree(job.folder / "ingresso", ignore_errors=True)
             if state != "done" or job.state == "cancelled":
                 shutil.rmtree(job.folder, ignore_errors=True)
             self._finish(job, state, error)
@@ -209,7 +208,7 @@ class JobManager:
                 return "cancelled", None
             job.process = self._context.Process(
                 target=self._worker,
-                args=(job.input_path, job.folder / "uscita", sender, job.options),
+                args=(job.url or job.input_path, job.folder / "uscita", sender, job.options),
                 daemon=True,
             )
             job.process.start()

@@ -47,3 +47,11 @@ class OcrError(MdmaError):
 
 class OcrUnavailableError(OcrError):
     pass
+
+
+class VideoError(MdmaError):
+    pass
+
+
+class NoSubtitlesError(VideoError):
+    pass

@@ -16,6 +16,10 @@ class Document:
     source: str
     blocks: Iterable[str]
     language: str | None = None
+    filename: str | None = None
+    """Nome (senza estensione) del .md, quando non c'è un file di partenza."""
+    metadata: dict[str, str] = field(default_factory=dict)
+    """Voci in più per l'intestazione, per esempio canale e durata di un video."""
     pages: int | None = None
     done: int = 0
     total: int | None = None

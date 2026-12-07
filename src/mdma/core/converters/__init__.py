@@ -6,6 +6,7 @@ from mdma.core.converters.pdf import PdfConverter
 from mdma.core.converters.pptx import PptxConverter
 from mdma.core.converters.text import TextConverter
 from mdma.core.converters.xlsx import XlsxConverter
+from mdma.core.converters.youtube import YouTubeConverter
 
 CONVERTERS = (
     DocxConverter,
@@ -14,4 +15,5 @@ CONVERTERS = (
     PptxConverter,
     TextConverter,
     XlsxConverter,
+    YouTubeConverter,
 )

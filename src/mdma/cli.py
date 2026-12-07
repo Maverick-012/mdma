@@ -14,7 +14,7 @@ from mdma.core.options import Options, parse_languages
 # typer genera aiuto ed errori di sintassi in inglese: li sostituiamo con i nostri.
 HELP = """Uso: mdma FILE [OPZIONI]
 
-Converte un documento in un file Markdown (.md).
+Converte un documento, o un link YouTube, in un file Markdown (.md).
 
 Opzioni:
   -o, --cartella CARTELLA  dove salvare il .md (predefinito: accanto all'originale)
@@ -39,7 +39,7 @@ def _show_help(requested: bool) -> None:
 
 @app.command(add_help_option=False)
 def convert(
-    file: Path,
+    file: str,
     folder: Annotated[Path | None, typer.Option("--cartella", "-o")] = None,
     overwrite: Annotated[bool, typer.Option("--sovrascrivi")] = False,
     language: Annotated[str | None, typer.Option("--lingua")] = None,

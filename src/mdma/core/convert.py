@@ -6,8 +6,9 @@ import tempfile
 from collections.abc import Callable
 from pathlib import Path
 
-from mdma.core.detect import inspect_source
-from mdma.core.errors import DestinationExistsError, OutputError
+from mdma.core.converters.youtube import video_url
+from mdma.core.detect import Source, inspect_source
+from mdma.core.errors import DestinationExistsError, OutputError, UnsupportedFormatError
 from mdma.core.options import Options
 from mdma.core.registry import Registry, default_registry
 from mdma.core.split import count_chapters, replace_folder, split_chapters
@@ -15,7 +16,7 @@ from mdma.core.writer import write_markdown
 
 
 def convert_file(
-    path: Path,
+    path: Path | str,
     output_dir: Path | None = None,
     overwrite: bool = False,
     registry: Registry | None = None,
@@ -23,18 +24,30 @@ def convert_file(
     on_progress: Callable[[int, int], None] | None = None,
     options: Options | None = None,
 ) -> Path:
-    """Converte un file. Restituisce il .md creato, o la cartella se diviso in capitoli."""
-    source = inspect_source(path, options)
+    """Converte un file o un link YouTube.
+
+    Restituisce il .md creato, o la cartella se diviso in capitoli.
+    """
+    source = _source(path, options or Options())
     converter = (registry or default_registry()).find(source)
 
-    folder = output_dir or path.parent
+    # Per un link il nome si conosce solo dopo aver letto il titolo.
+    folder = output_dir or (source.path.parent if source.path else Path.cwd())
     split = source.options.split
-    destination = folder / (path.stem if split else f"{path.stem}.md")
-    _check_free(destination, overwrite)
+
+    def target(stem: str) -> Path:
+        return folder / (stem if split else f"{stem}.md")
+
+    destination = target(source.path.stem) if source.path else folder
+    if source.path:
+        _check_free(destination, overwrite)
 
     try:
         folder.mkdir(parents=True, exist_ok=True)
         document = converter.convert(source)
+        if not source.path:
+            destination = target(document.filename or "documento")
+            _check_free(destination, overwrite)
         if split:
             destination = _write_split(document, destination, overwrite, on_progress)
         else:
@@ -48,6 +61,15 @@ def convert_file(
         for warning in document.warnings:
             on_warning(warning)
     return destination
+
+
+def _source(path: Path | str, options: Options) -> Source:
+    if isinstance(path, str):
+        if url := video_url(path):
+            return Source(path=None, extension="", head=b"", options=options, url=url)
+        if path.strip().lower().startswith(("http://", "https://")):
+            raise UnsupportedFormatError("Tra i link sono supportati solo i video di YouTube.")
+    return inspect_source(Path(path), options)
 
 
 def _check_free(destination: Path, overwrite: bool) -> None:
