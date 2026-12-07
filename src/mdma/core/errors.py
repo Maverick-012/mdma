@@ -35,3 +35,15 @@ class DestinationExistsError(MdmaError):
 
 class OutputError(MdmaError):
     pass
+
+
+class InvalidOptionError(MdmaError):
+    pass
+
+
+class OcrError(MdmaError):
+    pass
+
+
+class OcrUnavailableError(OcrError):
+    pass

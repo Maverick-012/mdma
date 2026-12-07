@@ -55,7 +55,7 @@ function disegna(voce) {
     const barra = crea("progress");
     barra.max = voce.totale;
     barra.value = voce.fatti;
-    parti.push(barra, crea("span", `${voce.fatti} di ${voce.totale}`));
+    parti.push(barra, crea("span", `${voce.fatti} di ${voce.totale}${rimanente(voce)}`));
   }
   if (voce.stato === "done") {
     const scarica = crea("a", "Scarica", "pulsante");
@@ -65,11 +65,25 @@ function disegna(voce) {
   if (ATTIVI.includes(voce.stato)) {
     parti.push(pulsante("Annulla", () => annulla(voce)));
   } else {
+    if (voce.stato === "cancelled" || voce.stato === "error") {
+      parti.push(pulsante("Riprova", () => riprova(voce)));
+    }
     parti.push(pulsante("Rimuovi", () => rimuovi(voce)));
   }
   if (voce.errore) parti.push(crea("p", voce.errore, "dettaglio errore"));
   for (const avviso of voce.avvisi) parti.push(crea("p", `Avviso: ${avviso}`, "dettaglio"));
   voce.riga.replaceChildren(...parti);
+}
+
+function rimanente(voce) {
+  // Stima sul ritmo delle pagine lette da quando si guarda, non su quelle già salvate.
+  voce.primo ??= { istante: Date.now(), fatti: voce.fatti };
+  const letti = voce.fatti - voce.primo.fatti;
+  const trascorsi = (Date.now() - voce.primo.istante) / 1000;
+  if (letti <= 0 || trascorsi < 3 || voce.fatti >= voce.totale) return "";
+  const secondi = (trascorsi / letti) * (voce.totale - voce.fatti);
+  const durata = secondi < 90 ? `${Math.round(secondi)} secondi` : `${Math.round(secondi / 60)} minuti`;
+  return ` · circa ${durata} rimanenti`;
 }
 
 function aggiornaPulsanti() {
@@ -119,7 +133,8 @@ async function carica() {
     voce.interruttore = new AbortController();
     cambia(voce, { stato: "uploading" });
     try {
-      const job = await chiedi(`/api/jobs?name=${encodeURIComponent(voce.file.name)}`, {
+      const parametri = new URLSearchParams({ name: voce.file.name, ...voce.opzioni });
+      const job = await chiedi(`/api/jobs?${parametri}`, {
         method: "POST",
         body: voce.file,
         signal: voce.interruttore.signal,
@@ -167,6 +182,11 @@ async function annulla(voce) {
   }
 }
 
+function riprova(voce) {
+  Object.assign(voce, { id: undefined, primo: undefined, errore: null, avvisi: [], totale: null });
+  cambia(voce, { stato: "chosen" });
+}
+
 function rimuovi(voce) {
   voci.splice(voci.indexOf(voce), 1);
   voce.riga.remove();
@@ -203,7 +223,10 @@ $("zona").addEventListener("drop", (evento) => {
 });
 
 $("converti").addEventListener("click", () => {
-  for (const voce of voci.filter((v) => v.stato === "chosen")) cambia(voce, { stato: "waiting" });
+  const opzioni = { language: $("lingua").value, ocr: $("ocr").value, pages: $("pagine").value };
+  for (const voce of voci.filter((v) => v.stato === "chosen")) {
+    cambia(voce, { stato: "waiting", opzioni });
+  }
   carica();
 });
 

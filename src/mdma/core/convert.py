@@ -5,6 +5,7 @@ from pathlib import Path
 
 from mdma.core.detect import inspect_source
 from mdma.core.errors import DestinationExistsError, OutputError
+from mdma.core.options import Options
 from mdma.core.registry import Registry, default_registry
 from mdma.core.writer import write_markdown
 
@@ -16,9 +17,10 @@ def convert_file(
     registry: Registry | None = None,
     on_warning: Callable[[str], None] | None = None,
     on_progress: Callable[[int, int], None] | None = None,
+    options: Options | None = None,
 ) -> Path:
     """Converte un file e restituisce il percorso del .md creato."""
-    source = inspect_source(path)
+    source = inspect_source(path, options)
     converter = (registry or default_registry()).find(source)
 
     folder = output_dir or path.parent

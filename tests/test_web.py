@@ -237,3 +237,35 @@ def test_rimuove_solo_le_cartelle_abbandonate(tmp_path):
 
 def test_nessun_errore_per_l_icona_della_pagina(client):
     assert client.get("/favicon.ico").status_code == 204
+
+
+def test_opzioni_dalla_pagina(client):
+    content = (FIXTURES / "it.pdf").read_bytes()
+    response = client.post(
+        "/api/jobs",
+        params={"name": "it.pdf", "language": "it", "ocr": "off", "pages": "2"},
+        content=content,
+    )
+
+    job = wait(client, response.json()["id"])
+
+    assert job["state"] == "done", job
+    assert (job["done"], job["total"]) == (1, 1)
+    text = client.get(f"/api/jobs/{job['id']}/preview").json()["text"]
+    assert "pagine: 1\n" in text and "lingua: it\n" in text
+
+
+@pytest.mark.parametrize("params", [{"language": "es"}, {"ocr": "forse"}])
+def test_opzioni_non_valide(client, params):
+    response = client.post("/api/jobs", params={"name": "a.pdf", **params}, content=b"x")
+
+    assert response.status_code == 422
+    assert "non valid" in response.json()["detail"]
+    assert files_in(client.manager.workdir) == []
+
+
+def test_la_pagina_offre_le_opzioni(client):
+    page = client.get("/").text
+
+    for expected in ('id="lingua"', 'id="ocr"', 'id="pagine"', "Tedesco"):
+        assert expected in page

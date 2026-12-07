@@ -9,6 +9,10 @@ description = "Converte documenti in Markdown leggibile dai programmi AI"
 requires-python = ">=3.11"
 dependencies = [
     "fastapi>=0.115",
+    "langdetect>=1.0.9",
+    "pdfplumber>=0.11",
+    "pillow>=10",
+    "pypdfium2>=4.30",
     "uvicorn>=0.30",
     "mammoth>=1.11",
     "markdownify>=1.1",

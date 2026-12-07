@@ -15,6 +15,8 @@ from fastapi.staticfiles import StaticFiles
 from starlette.background import BackgroundTask
 
 from mdma.core.converters import CONVERTERS
+from mdma.core.errors import InvalidOptionError
+from mdma.core.options import OCR_MODES, Options, parse_languages
 from mdma.web.jobs import Job, JobManager
 
 HOST = "127.0.0.1"
@@ -77,8 +79,21 @@ def create_app(manager: JobManager) -> FastAPI:
         return {"extensions": sorted(e for c in CONVERTERS for e in c.extensions)}
 
     @app.post("/api/jobs", status_code=201)
-    async def create_job(name: str, request: Request):
-        job = manager.new_job(name)
+    async def create_job(
+        name: str,
+        request: Request,
+        language: str = "auto",
+        ocr: str = "auto",
+        pages: str = "",
+    ):
+        try:
+            languages = parse_languages(language)
+        except InvalidOptionError as error:
+            raise HTTPException(422, str(error)) from error
+        if ocr not in OCR_MODES:
+            raise HTTPException(422, f"Opzione OCR «{ocr}» non valida.")
+        options = Options(languages=languages, ocr=ocr, pages=pages.strip() or None)
+        job = manager.new_job(name, options)
         try:
             # Il corpo della richiesta è il file: arriva e si scrive a blocchi.
             with open(job.input_path, "wb") as output:

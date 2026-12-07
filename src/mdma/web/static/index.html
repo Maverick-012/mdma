@@ -17,6 +17,29 @@
     </label>
     <input id="file" type="file" multiple class="nascosto">
 
+    <fieldset>
+      <legend>Opzioni</legend>
+      <label>Lingua del documento
+        <select id="lingua">
+          <option value="auto">Automatica</option>
+          <option value="it">Italiano</option>
+          <option value="en">Inglese</option>
+          <option value="fr">Francese</option>
+          <option value="de">Tedesco</option>
+        </select>
+      </label>
+      <label>Lettura delle scansioni (OCR)
+        <select id="ocr">
+          <option value="auto">Solo dove serve</option>
+          <option value="force">Tutte le pagine</option>
+          <option value="off">Disattivata</option>
+        </select>
+      </label>
+      <label>Pagine del PDF
+        <input id="pagine" type="text" placeholder="tutte (es. 1-10)">
+      </label>
+    </fieldset>
+
     <button id="converti" disabled>Converti</button>
     <p id="avviso-server" class="errore" role="alert" hidden>
       Il programma non risponde. Controlla che la finestra di MDMA sia ancora aperta.

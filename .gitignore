@@ -6,3 +6,5 @@ build/
 .pytest_cache/
 .ruff_cache/
 graphify-out/
+# Scansioni reali per le prove OCR: possono essere coperte da diritto d'autore.
+scansioni/

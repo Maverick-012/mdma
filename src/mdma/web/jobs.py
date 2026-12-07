@@ -14,6 +14,7 @@ from pathlib import Path
 
 from mdma.core.convert import convert_file
 from mdma.core.errors import MdmaError
+from mdma.core.options import Options
 
 WORKDIR_PREFIX = "mdma-web-"
 HEARTBEAT_SECONDS = 60
@@ -45,12 +46,13 @@ def remove_stale_workdirs(parent: Path) -> None:
             continue
 
 
-def convert_worker(path: Path, output_dir: Path, pipe) -> None:
+def convert_worker(path: Path, output_dir: Path, pipe, options: Options) -> None:
     """Gira nel processo figlio e racconta al padre cosa succede."""
     try:
         result = convert_file(
             path,
             output_dir=output_dir,
+            options=options,
             on_warning=lambda text: pipe.send(("warning", text)),
             on_progress=lambda done, total: pipe.send(("progress", done, total)),
         )
@@ -66,6 +68,7 @@ class Job:
     id: str
     name: str
     folder: Path
+    options: Options = field(default_factory=Options)
     state: str = "queued"
     done: int = 0
     total: int | None = None
@@ -115,10 +118,15 @@ class JobManager:
             except OSError:
                 return
 
-    def new_job(self, name: str) -> Job:
+    def new_job(self, name: str, options: Options | None = None) -> Job:
         """Prepara le cartelle. Il chiamante scrive in `input_path` e poi chiama `start`."""
         job_id = uuid.uuid4().hex
-        job = Job(id=job_id, name=safe_name(name), folder=self.workdir / job_id)
+        job = Job(
+            id=job_id,
+            name=safe_name(name),
+            folder=self.workdir / job_id,
+            options=options or Options(),
+        )
         job.input_path.parent.mkdir(parents=True)
         return job
 
@@ -190,7 +198,7 @@ class JobManager:
                 return "cancelled", None
             job.process = self._context.Process(
                 target=self._worker,
-                args=(job.input_path, job.folder / "uscita", sender),
+                args=(job.input_path, job.folder / "uscita", sender, job.options),
                 daemon=True,
             )
             job.process.start()

@@ -2,6 +2,7 @@
 
 import json
 import os
+import shutil
 import tempfile
 from collections.abc import Callable
 from datetime import date
@@ -32,23 +33,38 @@ def write_markdown(
     today: date | None = None,
     on_progress: Callable[[int, int], None] | None = None,
 ) -> None:
-    """Scrive il documento in UTF-8. Se qualcosa fallisce, non lascia file a metà."""
-    handle, temporary = tempfile.mkstemp(dir=destination.parent, suffix=".tmp")
+    """Scrive il documento in UTF-8. Se qualcosa fallisce, non lascia file a metà.
+
+    Il corpo si scrive per primo, in un file a parte: l'intestazione riporta dati (come la
+    lingua) che alcuni convertitori scoprono solo leggendo.
+    """
+
+    def report() -> None:
+        if on_progress and document.total:
+            on_progress(document.done, document.total)
+
+    temporaries = []
     try:
-        with open(handle, "w", encoding="utf-8", newline="\n") as output:
-            output.write(_header(document, today or date.today()))
+        for _ in range(2):
+            handle, name = tempfile.mkstemp(dir=destination.parent, suffix=".tmp")
+            os.close(handle)
+            temporaries.append(Path(name))
+        body, complete = temporaries
+        with open(body, "w", encoding="utf-8", newline="\n") as output:
             last = "\n"
             for block in document.blocks:
                 if block:
                     output.write(block)
                     last = block[-1]
-                if on_progress and document.total:
-                    on_progress(document.done, document.total)
+                report()
             # Il generatore può avanzare ancora dopo l'ultimo blocco.
-            if on_progress and document.total:
-                on_progress(document.done, document.total)
+            report()
             if last != "\n":
                 output.write("\n")
-        os.replace(temporary, destination)
+        with open(complete, "wb") as output, open(body, "rb") as content:
+            output.write(_header(document, today or date.today()).encode("utf-8"))
+            shutil.copyfileobj(content, output)
+        os.replace(complete, destination)
     finally:
-        Path(temporary).unlink(missing_ok=True)
+        for temporary in temporaries:
+            temporary.unlink(missing_ok=True)

@@ -1,0 +1,270 @@
+"""PDF: testo dove c'è, OCR solo sulle pagine che ne hanno bisogno.
+
+Si lavora in due passate. La prima legge una pagina alla volta e la salva su disco (così la
+memoria non cresce con il libro e un'interruzione non fa perdere il lavoro). La seconda
+rimuove le testate ripetute e scrive il Markdown.
+"""
+
+import os
+from collections import Counter
+from collections.abc import Iterator
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
+
+import pdfplumber
+import pypdfium2 as pdfium
+import pypdfium2.raw as pdfium_raw
+
+from mdma.core.cache import PageCache
+from mdma.core.cleaning import find_running_lines
+from mdma.core.detect import Source
+from mdma.core.document import Document
+from mdma.core.errors import CorruptFileError, EmptyFileError, OcrUnavailableError
+from mdma.core.language import detect_language
+from mdma.core.ocr import default_engine
+from mdma.core.options import LANGUAGES, parse_pages
+from mdma.core.pdf_text import page_elements
+from mdma.core.scan import split_spread
+
+DPI = 200
+# Meno caratteri di così: la pagina è probabilmente un'immagine.
+MIN_TEXT = 20
+SAMPLES = 5
+NAMES = {"it": "italiano", "en": "inglese", "fr": "francese", "de": "tedesco"}
+# Cambiare quando cambia il modo di leggere le pagine: invalida quelle già salvate.
+READER_VERSION = 1
+
+
+class PdfConverter:
+    extensions = (".pdf",)
+
+    def accepts(self, source: Source) -> bool:
+        return source.extension in self.extensions
+
+    def convert(self, source: Source) -> Document:
+        pdf = _open(source)
+        pages = parse_pages(source.options.pages, len(pdf))
+        document = Document(
+            title=source.path.stem,
+            source=source.path.name,
+            blocks=[],
+            pages=len(pages),
+            total=len(pages),
+        )
+        document.blocks = _blocks(source, pdf, pages, document)
+        return document
+
+
+def _damaged(source: Source) -> CorruptFileError:
+    return CorruptFileError(f"Non riesco ad aprire «{source.path.name}»: il file è danneggiato.")
+
+
+def _open(source: Source) -> pdfium.PdfDocument:
+    try:
+        return pdfium.PdfDocument(source.path)
+    except pdfium.PdfiumError as error:
+        if "password" in str(error).lower():
+            raise CorruptFileError(
+                f"«{source.path.name}» è protetto da password: salvane una copia senza."
+            ) from error
+        raise _damaged(source) from error
+
+
+def _needs_ocr(page: pdfium.PdfPage) -> bool:
+    text = page.get_textpage().get_text_bounded()
+    count = len("".join(text.split()))
+    if count >= MIN_TEXT:
+        return False
+    kinds = {item.type for item in page.get_objects()}
+    # Immagine con poco testo, oppure testo disegnato come linee. Una pagina bianca no.
+    return pdfium_raw.FPDF_PAGEOBJ_IMAGE in kinds or (
+        not count and pdfium_raw.FPDF_PAGEOBJ_PATH in kinds
+    )
+
+
+def _render(pdf: pdfium.PdfDocument, number: int):
+    page = pdf[number]
+    image = page.render(scale=DPI / 72, grayscale=True).to_pil()
+    page.close()
+    return image
+
+
+def _read_scan(engine, image, languages) -> list[list[dict]]:
+    return [engine.recognize(half, languages) for half in split_spread(image)]
+
+
+class _Plan:
+    """Cosa serve fare: quali pagine richiedono l'OCR, con che motore e in quali lingue."""
+
+    def __init__(self, source: Source, pdf, pages: list[int], document: Document) -> None:
+        mode = source.options.ocr
+        self.engine = default_engine()
+        scanned = []
+        for number in pages:
+            page = pdf[number]
+            if mode == "force" or _needs_ocr(page):
+                scanned.append(number)
+            page.close()
+        self.scanned = set(scanned)
+        self.languages: tuple[str, ...] = source.options.languages
+        self.detected: str | None = None
+        if not scanned:
+            return
+
+        count = len(scanned)
+        what = "1 pagina scansionata" if count == 1 else f"{count} pagine scansionate"
+        installed: set[str] = set()
+        if mode != "off" and self.engine.is_available():
+            installed = self.engine.languages()
+        if not installed:
+            reason = (
+                "l'OCR è disattivato"
+                if mode == "off"
+                else f"{self.engine.name} non è installato. {self.engine.install_help()}"
+            )
+            message = f"«{source.path.name}» ha {what} che non posso leggere: {reason}"
+            if len(scanned) == len(pages):
+                raise OcrUnavailableError(message)
+            document.warnings.append(message)
+            self.scanned = set()
+            return
+
+        wanted = self.languages or LANGUAGES
+        missing = [NAMES[code] for code in wanted if code not in installed]
+        usable = tuple(code for code in wanted if code in installed) or tuple(sorted(installed))
+        if missing:
+            document.warnings.append(
+                f"Manca il pacchetto lingua per {', '.join(missing)}: leggo con le altre lingue. "
+                f"{self.engine.install_help()}"
+            )
+        if self.languages:
+            self.languages = usable
+            return
+
+        # Lettura di prova con tutte le lingue su alcune pagine sparse, poi quella giusta.
+        step = max(1, count // SAMPLES)
+        texts = []
+        for number in scanned[step // 2 :: step][:SAMPLES]:
+            halves = _read_scan(self.engine, _render(pdf, number), usable)
+            texts.append(" ".join(item["t"] for half in halves for item in half))
+        self.detected = detect_language(texts)
+        self.languages = (self.detected,) if self.detected in usable else usable
+
+
+def _blocks(source: Source, pdf, pages: list[int], document: Document) -> Iterator[str]:
+    try:
+        plan = _Plan(source, pdf, pages, document)
+        settings = f"{READER_VERSION}|{DPI}|{source.options.ocr}|{plan.languages}"
+        cache = PageCache(source.path, settings)
+        yield from _read_pages(source, pdf, pages, plan, cache, document)
+        yield from _write_pages(source, pages, plan, cache, document)
+        cache.clear()
+    except pdfium.PdfiumError as error:
+        raise _damaged(source) from error
+    finally:
+        pdf.close()
+
+
+def _read_pages(source, pdf, pages, plan, cache, document) -> Iterator[str]:
+    """Prima passata. Restituisce blocchi vuoti solo per far avanzare il contatore."""
+    missing = [number for number in pages if not cache.has(number)]
+    document.done = len(pages) - len(missing)
+    if document.done:
+        document.warnings.append(
+            f"Riprendo da dove ero rimasto: {document.done} pagine erano già lette."
+        )
+        yield ""
+
+    workers = source.options.workers or max(1, min(8, (os.cpu_count() or 2) // 2))
+    executor = ThreadPoolExecutor(max_workers=workers)
+    running = {}
+
+    def collect(everything: bool) -> int:
+        finished = 0
+        while running and (everything or len(running) >= workers):
+            ready, _ = wait(running, return_when=FIRST_COMPLETED)
+            for future in ready:
+                number = running.pop(future)
+                cache.save(number, {"parts": future.result()})
+                finished += 1
+        return finished
+
+    try:
+        with pdfplumber.open(source.path) as plumber:
+            for number in missing:
+                if number in plan.scanned:
+                    # Si disegna qui (pdfium non è thread-safe), l'OCR gira in parallelo.
+                    # Mai più di `workers` immagini in memoria.
+                    image = _render(pdf, number)
+                    future = executor.submit(_read_scan, plan.engine, image, plan.languages)
+                    running[future] = number
+                    finished = collect(everything=False)
+                else:
+                    page = plumber.pages[number]
+                    cache.save(number, {"parts": [page_elements(page)]})
+                    page.close()
+                    finished = 1
+                if finished:
+                    document.done += finished
+                    yield ""
+            while running:
+                ready, _ = wait(running, return_when=FIRST_COMPLETED)
+                for future in ready:
+                    cache.save(running.pop(future), {"parts": future.result()})
+                    document.done += 1
+                yield ""
+    finally:
+        executor.shutdown(wait=True, cancel_futures=True)
+
+
+def _parts(cache: PageCache, pages: list[int]) -> Iterator[list[dict]]:
+    for number in pages:
+        yield from cache.load(number)["parts"]
+
+
+def _write_pages(source, pages, plan, cache, document) -> Iterator[str]:
+    clean = find_running_lines(_parts(cache, pages))
+    sizes: Counter = Counter()
+    samples: list[str] = []
+    for part in _parts(cache, pages):
+        for item in part:
+            if item["s"]:
+                sizes[item["s"]] += len(item["t"])
+        if len(samples) < 40:
+            samples.append(" ".join(item["t"] for item in clean(part)))
+    body_size = sizes.most_common(1)[0][0] if sizes else 0
+
+    chosen = source.options.languages
+    document.language = (chosen[0] if len(chosen) == 1 else None) or detect_language(samples)
+
+    written = False
+    for part in _parts(cache, pages):
+        text = _markdown(clean(part), body_size)
+        if text:
+            written = True
+            yield text
+    if not written:
+        raise EmptyFileError(f"«{source.path.name}» è vuoto: non ho trovato testo da convertire.")
+
+
+def _markdown(items: list[dict], body_size: float) -> str:
+    paragraphs: list[list[dict]] = []
+    for item in items:
+        if paragraphs and paragraphs[-1][0]["p"] == item["p"]:
+            paragraphs[-1].append(item)
+        else:
+            paragraphs.append([item])
+
+    blocks = []
+    for lines in paragraphs:
+        text = "\n".join(line["t"] for line in lines)
+        level = _heading_level(lines, body_size)
+        blocks.append(f"{'#' * level} {' '.join(text.split())}" if level else text)
+    return "".join(f"{block}\n\n" for block in blocks)
+
+
+def _heading_level(lines: list[dict], body_size: float) -> int:
+    size = lines[0]["s"]
+    if not body_size or lines[0]["k"] != "line" or sum(len(line["t"]) for line in lines) > 150:
+        return 0
+    ratio = size / body_size
+    return 1 if ratio >= 1.6 else 2 if ratio >= 1.3 else 3 if ratio >= 1.15 else 0
