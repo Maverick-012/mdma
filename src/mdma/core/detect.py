@@ -1,0 +1,30 @@
+"""Rilevamento del tipo di input: estensione e primi byte del contenuto."""
+
+from dataclasses import dataclass
+from pathlib import Path
+
+from mdma.core.errors import MissingFileError, NotAFileError, UnreadableFileError
+
+HEAD_SIZE = 4096
+
+
+@dataclass(frozen=True)
+class Source:
+    path: Path
+    extension: str
+    head: bytes
+
+
+def inspect_source(path: Path) -> Source:
+    if not path.exists():
+        raise MissingFileError(f"Il file «{path}» non esiste.")
+    if path.is_dir():
+        raise NotAFileError(f"«{path}» è una cartella: indica un file.")
+    try:
+        with open(path, "rb") as stream:
+            head = stream.read(HEAD_SIZE)
+    except OSError as error:
+        raise UnreadableFileError(
+            f"Non riesco a leggere «{path.name}»: controlla i permessi e che non sia in uso."
+        ) from error
+    return Source(path=path, extension=path.suffix.lower(), head=head)

@@ -1,0 +1,19 @@
+"""Struttura interna comune prodotta da tutti i convertitori."""
+
+from collections.abc import Iterable
+from dataclasses import dataclass
+
+
+@dataclass
+class Document:
+    """Un documento pronto da scrivere.
+
+    `blocks` sono pezzi di Markdown, da concatenare così come sono. Può essere
+    un generatore: i file grandi non vanno mai tenuti interi in memoria.
+    """
+
+    title: str
+    source: str
+    blocks: Iterable[str]
+    language: str | None = None
+    pages: int | None = None
