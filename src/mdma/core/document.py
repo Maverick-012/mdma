@@ -1,7 +1,7 @@
 """Struttura interna comune prodotta da tutti i convertitori."""
 
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 
 @dataclass
@@ -17,3 +17,5 @@ class Document:
     blocks: Iterable[str]
     language: str | None = None
     pages: int | None = None
+    warnings: list[str] = field(default_factory=list)
+    """Avvisi per l'utente. Con `blocks` generatore sono completi solo a fine scrittura."""

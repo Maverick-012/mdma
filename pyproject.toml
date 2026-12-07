@@ -7,10 +7,16 @@ name = "mdma"
 version = "0.1.0"
 description = "Converte documenti in Markdown leggibile dai programmi AI"
 requires-python = ">=3.11"
-dependencies = ["typer>=0.12"]
+dependencies = [
+    "mammoth>=1.11",
+    "markdownify>=1.1",
+    "openpyxl>=3.1",
+    "python-pptx>=1.0",
+    "typer>=0.12",
+]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "ruff>=0.6"]
+dev = ["pytest>=8", "python-docx>=1.1", "ruff>=0.6"]
 
 [project.scripts]
 mdma = "mdma.cli:main"

@@ -37,7 +37,7 @@ def convert(
     show_help: Annotated[bool, typer.Option("--help", callback=_show_help, is_eager=True)] = False,
 ) -> None:
     try:
-        destination = convert_file(file, output_dir=folder, overwrite=overwrite)
+        destination = convert_file(file, output_dir=folder, overwrite=overwrite, on_warning=_warn)
     except DestinationExistsError as error:
         _fail(f"{error} Per sostituirlo aggiungi --sovrascrivi.")
     except MdmaError as error:
@@ -45,6 +45,10 @@ def convert(
     except Exception as error:
         _fail(f"Errore imprevisto durante la conversione ({type(error).__name__}: {error}).")
     typer.echo(f"Fatto: {destination}")
+
+
+def _warn(message: str) -> None:
+    typer.echo(f"Avviso: {message}", err=True)
 
 
 def _fail(message: str) -> None:

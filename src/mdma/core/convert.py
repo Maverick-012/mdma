@@ -1,5 +1,6 @@
 """Il flusso completo di conversione, usato sia dalla CLI sia dal web."""
 
+from collections.abc import Callable
 from pathlib import Path
 
 from mdma.core.detect import inspect_source
@@ -13,6 +14,7 @@ def convert_file(
     output_dir: Path | None = None,
     overwrite: bool = False,
     registry: Registry | None = None,
+    on_warning: Callable[[str], None] | None = None,
 ) -> Path:
     """Converte un file e restituisce il percorso del .md creato."""
     source = inspect_source(path)
@@ -25,9 +27,13 @@ def convert_file(
 
     try:
         folder.mkdir(parents=True, exist_ok=True)
-        write_markdown(converter.convert(source), destination)
+        document = converter.convert(source)
+        write_markdown(document, destination)
     except OSError as error:
         raise OutputError(
             f"Non riesco a scrivere «{destination}»: controlla la cartella e i permessi."
         ) from error
+    if on_warning:
+        for warning in document.warnings:
+            on_warning(warning)
     return destination
