@@ -1,0 +1,5 @@
+# Git non deve mai cambiare le fine riga di questi file: si rovinerebbero.
+*.pdf binary
+*.docx binary
+*.pptx binary
+*.xlsx binary
