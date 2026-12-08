@@ -17,6 +17,38 @@ const ETICHETTE = {
 
 const voci = [];
 let caricando = false;
+let inAnteprima = null;
+const MEMORIA = "mdma-lavori";
+
+// Si ricordano i lavori avviati, così ricaricando la pagina i risultati non si perdono.
+function ricorda() {
+  const lavori = voci
+    .filter((v) => v.id)
+    .map((v) => ({ id: v.id, nome: v.file.name, link: v.link }));
+  sessionStorage.setItem(MEMORIA, JSON.stringify(lavori));
+}
+
+async function ripristina() {
+  for (const { id, nome, link } of JSON.parse(sessionStorage.getItem(MEMORIA) || "[]")) {
+    try {
+      const job = await chiedi(`/api/jobs/${id}`);
+      // Il file originale non c'è più: niente «Riprova».
+      const voce = { link, file: { name: nome }, perso: !link, avvisi: [], riga: crea("li") };
+      voci.push(voce);
+      $("elenco").append(voce.riga);
+      cambia(voce, daServer(job));
+      segui(voce);
+    } catch {
+      // Il programma è stato riavviato: quel lavoro non esiste più.
+    }
+  }
+  ricorda();
+}
+
+function chiudiAnteprima() {
+  inAnteprima = null;
+  $("anteprima").hidden = true;
+}
 
 function crea(tag, testo, classe) {
   const elemento = document.createElement(tag);
@@ -75,7 +107,7 @@ function disegna(voce) {
   if (ATTIVI.includes(voce.stato)) {
     parti.push(pulsante("Annulla", () => annulla(voce)));
   } else {
-    if (voce.stato === "cancelled" || voce.stato === "error") {
+    if (!voce.perso && (voce.stato === "cancelled" || voce.stato === "error")) {
       parti.push(pulsante("Riprova", () => riprova(voce)));
     }
     parti.push(pulsante("Rimuovi", () => rimuovi(voce)));
@@ -103,6 +135,7 @@ function aggiornaPulsanti() {
 
 function cambia(voce, dati) {
   Object.assign(voce, dati);
+  if (voci.includes(voce)) ricorda();
   disegna(voce);
   aggiornaPulsanti();
 }
@@ -199,6 +232,7 @@ async function annulla(voce) {
 }
 
 function riprova(voce) {
+  if (inAnteprima === voce) chiudiAnteprima();
   Object.assign(voce, { id: undefined, primo: undefined, errore: null, avvisi: [], totale: null });
   cambia(voce, { stato: "chosen" });
 }
@@ -206,6 +240,8 @@ function riprova(voce) {
 function rimuovi(voce) {
   voci.splice(voci.indexOf(voce), 1);
   voce.riga.remove();
+  if (inAnteprima === voce) chiudiAnteprima();
+  ricorda();
   aggiornaPulsanti();
 }
 
@@ -216,6 +252,7 @@ async function mostraAnteprima(voce) {
     $("anteprima-testo").textContent = dati.text;
     $("anteprima-nota").hidden = !dati.truncated;
     $("anteprima").hidden = false;
+    inAnteprima = voce;
     $("anteprima").scrollIntoView({ behavior: "smooth" });
   } catch (errore) {
     cambia(voce, { errore: messaggio(errore) });
@@ -251,7 +288,7 @@ $("converti").addEventListener("click", () => {
     ocr: $("ocr").value,
     pages: $("pagine").value,
     split: $("dividi").checked,
-    tokens: $("blocchi").checked ? $("token").value : "",
+    tokens: $("blocchi").checked ? $("token").value || "6000" : "",
   };
   for (const voce of voci.filter((v) => v.stato === "chosen")) {
     cambia(voce, { stato: "waiting", opzioni });
@@ -264,9 +301,14 @@ $("tutto").addEventListener("click", () => {
   window.location.href = `/api/download.zip?${pronti.join("&")}`;
 });
 
-$("chiudi").addEventListener("click", () => {
-  $("anteprima").hidden = true;
+$("chiudi").addEventListener("click", chiudiAnteprima);
+
+// Un caricamento in corso andrebbe perso: il browser chiede conferma.
+window.addEventListener("beforeunload", (evento) => {
+  if (voci.some((v) => ["waiting", "uploading"].includes(v.stato))) evento.preventDefault();
 });
+
+ripristina();
 
 chiedi("/api/formats")
   .then((dati) => {

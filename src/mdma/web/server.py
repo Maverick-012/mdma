@@ -15,7 +15,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.background import BackgroundTask
 
 from mdma.core.converters import CONVERTERS
-from mdma.core.converters.youtube import video_url
+from mdma.core.converters.youtube import link_problem, video_url
 from mdma.core.errors import InvalidOptionError
 from mdma.core.options import OCR_MODES, Options, parse_languages, parse_tokens
 from mdma.web.jobs import Job, JobManager
@@ -82,7 +82,7 @@ def create_app(manager: JobManager) -> FastAPI:
     def read_options(language: str, ocr: str, pages: str, split: bool, tokens: str) -> Options:
         try:
             languages = parse_languages(language)
-            max_tokens = parse_tokens(tokens)
+            max_tokens = parse_tokens(tokens or None)
         except InvalidOptionError as error:
             raise HTTPException(422, str(error)) from error
         if ocr not in OCR_MODES:
@@ -99,7 +99,7 @@ def create_app(manager: JobManager) -> FastAPI:
     def create_link_job(url: str, language: str = "auto", split: bool = False, tokens: str = ""):
         clean = video_url(url)
         if clean is None:
-            raise HTTPException(422, "Questo non è il link di un video di YouTube.")
+            raise HTTPException(422, link_problem(url))
         job = manager.new_link_job(clean, read_options(language, "auto", "", split, tokens))
         manager.start(job)
         return job.public()

@@ -6,7 +6,7 @@ import tempfile
 from collections.abc import Callable
 from pathlib import Path
 
-from mdma.core.converters.youtube import video_url
+from mdma.core.converters.youtube import link_problem, looks_like_link, video_url
 from mdma.core.detect import Source, inspect_source
 from mdma.core.errors import DestinationExistsError, OutputError, UnsupportedFormatError
 from mdma.core.options import Options
@@ -51,6 +51,13 @@ def convert_file(
     try:
         folder.mkdir(parents=True, exist_ok=True)
         document = converter.convert(source)
+        options = source.options
+        if (options.pages or options.ocr != "auto") and not getattr(
+            converter, "reads_pages", False
+        ):
+            document.warnings.append(
+                "Le opzioni sulle pagine e sull'OCR valgono solo per i PDF: le ho ignorate."
+            )
         if len(source.options.languages) == 1:
             document.language = source.options.languages[0]
         if not source.path:
@@ -77,8 +84,8 @@ def _source(path: Path | str, options: Options) -> Source:
     if isinstance(path, str):
         if url := video_url(path):
             return Source(path=None, extension="", head=b"", options=options, url=url)
-        if path.strip().lower().startswith(("http://", "https://")):
-            raise UnsupportedFormatError("Tra i link sono supportati solo i video di YouTube.")
+        if looks_like_link(path) and not Path(path).exists():
+            raise UnsupportedFormatError(link_problem(path))
     return inspect_source(Path(path), options)
 
 

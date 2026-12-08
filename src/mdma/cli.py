@@ -1,5 +1,6 @@
 """Ingresso da riga di comando."""
 
+import re
 import sys
 import time
 from pathlib import Path
@@ -120,6 +121,25 @@ def _fail(message: str) -> None:
     raise typer.Exit(1)
 
 
+# I messaggi di typer più comuni, tradotti.
+SYNTAX_ERRORS = (
+    (r"No such option: (\S+).*", r"Opzione sconosciuta: \1."),
+    (
+        r"Got unexpected extra arguments? ?(?:\(s\))? \((.*)\).*",
+        r"Si può convertire un solo file alla volta. In più: \1.",
+    ),
+    (r"Missing argument.*", "Manca il file da convertire."),
+    (r"Option '(\S+)' requires an argument.*", r"L'opzione \1 vuole un valore."),
+)
+
+
+def _translate(message: str) -> str:
+    for pattern, italian in SYNTAX_ERRORS:
+        if match := re.fullmatch(pattern, message, flags=re.DOTALL):
+            return match.expand(italian)
+    return f"Dettaglio tecnico: {message}"
+
+
 def main(args: list[str] | None = None) -> int:
     # La console di Windows non sa stampare tutti i caratteri dei nomi di file.
     for stream in (sys.stdout, sys.stderr):
@@ -134,7 +154,7 @@ def main(args: list[str] | None = None) -> int:
         if not hasattr(error, "format_message"):
             raise
         typer.echo("Errore: comando non valido. Scrivi «mdma --help» per l'aiuto.", err=True)
-        typer.echo(f"Dettaglio tecnico: {error.format_message()}", err=True)
+        typer.echo(_translate(error.format_message()), err=True)
         return 2
 
 

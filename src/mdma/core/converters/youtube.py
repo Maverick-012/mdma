@@ -20,6 +20,27 @@ MAX_PARAGRAPH_SECONDS = 90
 NAMES = {"it": "italiano", "en": "inglese", "fr": "francese", "de": "tedesco"}
 
 
+NOT_A_VIDEO = (
+    "Questo link di YouTube non porta a un singolo video (per esempio è una playlist o un "
+    "canale): incolla il link di un video."
+)
+OTHER_SITE = "Tra i link sono supportati solo i video di YouTube."
+
+
+def link_problem(text: str) -> str:
+    """Perché un link che non è un video non va bene."""
+    text = text.strip()
+    host = (urlsplit(text if "://" in text else f"https://{text}").hostname or "").lower()
+    return NOT_A_VIDEO if host == "youtu.be" or host in HOSTS else OTHER_SITE
+
+
+def looks_like_link(text: str) -> bool:
+    return (
+        re.match(r"(?i)\s*(https?://|www\.|(m\.|music\.)?youtube\.com/|youtu\.be/)", text)
+        is not None
+    )
+
+
 def video_url(text: str) -> str | None:
     """L'indirizzo ripulito del video, oppure `None` se il testo non è un link YouTube."""
     text = text.strip()

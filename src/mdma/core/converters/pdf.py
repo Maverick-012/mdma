@@ -40,6 +40,8 @@ READER_VERSION = 2
 
 class PdfConverter:
     extensions = (".pdf",)
+    reads_pages = True
+    """Gli altri formati non hanno pagine né OCR."""
 
     def accepts(self, source: Source) -> bool:
         return source.extension in self.extensions

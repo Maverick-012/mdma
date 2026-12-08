@@ -27,24 +27,38 @@ class XlsxConverter:
 
 
 def _sheets(source: Source, document: Document) -> Iterator[str]:
-    with reading(source), open(source.path, "rb") as stream:
-        # data_only: i risultati delle formule salvati da Excel, non le formule.
+    with (
+        reading(source),
+        open(source.path, "rb") as stream,
+        open(source.path, "rb") as second,
+    ):
+        # I risultati salvati da Excel; le formule servono quando il risultato manca.
         workbook = openpyxl.load_workbook(stream, read_only=True, data_only=True)
+        formulas = openpyxl.load_workbook(second, read_only=True)
         has_data = False
         document.total = len(workbook.worksheets)
-        for sheet in workbook.worksheets:
+        for sheet, formula_sheet in zip(workbook.worksheets, formulas.worksheets, strict=True):
             # Le dimensioni dichiarate nel file a volte sono sbagliate.
             sheet.reset_dimensions()
+            formula_sheet.reset_dimensions()
             yield f"## {sheet.title}\n\n"
-            rows = _rows(sheet)
+            unsaved: list[str] = []
+            rows = _rows(sheet, formula_sheet, unsaved)
             header = next(rows, None)
             if header is None:
                 yield "(foglio vuoto)\n\n"
             else:
                 has_data = True
                 yield from _tables(sheet.title, header, rows, document.warnings)
+            if unsaved:
+                count = "1 formula" if len(unsaved) == 1 else f"{len(unsaved)} formule"
+                document.warnings.append(
+                    f"Foglio «{sheet.title}»: {count} senza risultato salvato, ho scritto la "
+                    "formula. Apri il file con Excel e salvalo per avere i valori."
+                )
             document.done += 1
         workbook.close()
+        formulas.close()
         if not has_data:
             raise empty(source)
 
@@ -69,9 +83,15 @@ def _tables(title, header, rows, warnings) -> Iterator[str]:
         yield f"> {warning}\n\n"
 
 
-def _rows(sheet) -> Iterator[list[str]]:
-    for cells in sheet.iter_rows():
+def _rows(sheet, formula_sheet, unsaved: list[str]) -> Iterator[list[str]]:
+    for cells, formulas in zip(sheet.iter_rows(), formula_sheet.iter_rows(), strict=True):
         values = [_value(cell) for cell in cells]
+        for index, (cell, formula) in enumerate(zip(cells, formulas, strict=True)):
+            # Un risultato «stringa vuota» salvato ha tipo «str»: quello è giusto così.
+            if cell.value is None and cell.data_type != "str" and formula.data_type == "f":
+                text = str(getattr(formula.value, "text", formula.value))
+                values[index] = text
+                unsaved.append(text)
         while values and not values[-1]:
             values.pop()
         if values:

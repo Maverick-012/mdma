@@ -58,7 +58,7 @@ def parse_pages(text: str | None, count: int) -> list[int]:
 
 
 def parse_tokens(text: str | None) -> int | None:
-    if text is None or not text.strip():
+    if text is None:
         return None
     value = text.strip()
     if not value.isdigit() or int(value) < MIN_TOKENS:
