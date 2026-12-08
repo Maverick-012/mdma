@@ -6,6 +6,8 @@ from mdma.core.errors import InvalidOptionError
 
 LANGUAGES = ("it", "en", "fr", "de")
 OCR_MODES = ("auto", "force", "off")
+DEFAULT_TOKENS = 6000
+MIN_TOKENS = 500
 
 
 @dataclass(frozen=True)
@@ -17,6 +19,8 @@ class Options:
     """Per esempio «1-10,15». `None`: tutte."""
     split: bool = False
     """Un file per capitolo invece di un file unico."""
+    max_tokens: int | None = None
+    """Divide l'output in blocchi di al massimo tanti token (stimati)."""
     workers: int | None = None
     """Pagine lette insieme dall'OCR. `None`: in base al computer."""
 
@@ -51,3 +55,14 @@ def parse_pages(text: str | None, count: int) -> list[int]:
             raise invalid
         chosen.update(range(start - 1, end))
     return sorted(chosen)
+
+
+def parse_tokens(text: str | None) -> int | None:
+    if text is None or not text.strip():
+        return None
+    value = text.strip()
+    if not value.isdigit() or int(value) < MIN_TOKENS:
+        raise InvalidOptionError(
+            f"Limite di token «{value}» non valido: scrivi un numero da {MIN_TOKENS} in su."
+        )
+    return int(value)

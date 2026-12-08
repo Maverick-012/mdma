@@ -4,7 +4,8 @@ Le pagine sono liste di elementi {"k": tipo, "t": testo, ...}.
 """
 
 import re
-from collections.abc import Callable, Iterable
+import unicodedata
+from collections.abc import Callable, Iterable, Iterator
 from difflib import SequenceMatcher
 
 EDGE = 2
@@ -109,3 +110,34 @@ def find_running_lines(pages: Iterable[list[dict]]) -> Callable[[list[dict]], li
 def remove_running_lines(pages: list[list[dict]]) -> list[list[dict]]:
     clean = find_running_lines(pages)
     return [clean(page) for page in pages]
+
+
+# Legature tipografiche sciolte, caratteri invisibili tolti, spazi speciali resi normali.
+CHARACTERS = {
+    ord(a): b
+    for a, b in zip("\ufb00\ufb01\ufb02\ufb03\ufb04", ("ff", "fi", "fl", "ffi", "ffl"), strict=True)
+}
+CHARACTERS |= dict.fromkeys(map(ord, "\u00ad\u200b\u2060\ufeff"))
+CHARACTERS |= dict.fromkeys(map(ord, "\u00a0\u202f"), " ")
+CHARACTERS |= dict.fromkeys(i for i in range(32) if chr(i) not in "\t\n")
+
+
+def tidy_lines(lines: Iterable[str]) -> Iterator[str]:
+    """Pulizia comune a tutti i formati, una riga alla volta. Il codice resta com'è."""
+    in_code = blank = started = False
+    for line in lines:
+        fence = line.startswith("```")
+        if not (fence or in_code):
+            line = unicodedata.normalize("NFC", line.rstrip("\n")).translate(CHARACTERS)
+            # Due spazi finali in Markdown sono un a capo voluto.
+            hard_break = line.endswith("  ") and line.strip()
+            line = line.rstrip() + ("  " if hard_break else "")
+            if not line:
+                blank = started
+                continue
+            line += "\n"
+        in_code ^= fence
+        if blank:
+            yield "\n"
+        blank, started = False, True
+        yield line

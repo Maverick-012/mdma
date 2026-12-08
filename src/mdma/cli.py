@@ -9,7 +9,7 @@ import typer
 
 from mdma.core.convert import convert_file
 from mdma.core.errors import DestinationExistsError, InvalidOptionError, MdmaError
-from mdma.core.options import Options, parse_languages
+from mdma.core.options import DEFAULT_TOKENS, Options, parse_languages, parse_tokens
 
 # typer genera aiuto ed errori di sintassi in inglese: li sostituiamo con i nostri.
 HELP = """Uso: mdma FILE [OPZIONI]
@@ -20,6 +20,8 @@ Opzioni:
   -o, --cartella CARTELLA  dove salvare il .md (predefinito: accanto all'originale)
   --sovrascrivi            sostituisce il .md se esiste già
   --dividi                 un file per capitolo, in una cartella con l'indice
+  --blocchi                blocchi adatti a un modello AI (circa 6000 token ciascuno)
+  --token NUMERO           come --blocchi, con il limite che scegli tu
   --lingua LINGUE          it, en, fr, de (anche più di una: it,en); predefinito: auto
   --ocr MODO               auto (predefinito), si (tutte le pagine), no
   --pagine INTERVALLO      solo alcune pagine di un PDF, per esempio 1-10,15
@@ -46,6 +48,8 @@ def convert(
     ocr: Annotated[str, typer.Option("--ocr")] = "auto",
     pages: Annotated[str | None, typer.Option("--pagine")] = None,
     split: Annotated[bool, typer.Option("--dividi")] = False,
+    chunks: Annotated[bool, typer.Option("--blocchi")] = False,
+    tokens: Annotated[str | None, typer.Option("--token")] = None,
     show_help: Annotated[bool, typer.Option("--help", callback=_show_help, is_eager=True)] = False,
 ) -> None:
     try:
@@ -56,6 +60,7 @@ def convert(
             ocr=OCR_CHOICES[ocr.lower()],
             pages=pages,
             split=split,
+            max_tokens=parse_tokens(tokens) or (DEFAULT_TOKENS if chunks else None),
         )
         destination = convert_file(
             file,

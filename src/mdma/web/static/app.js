@@ -144,9 +144,11 @@ async function carica() {
     voce.interruttore = new AbortController();
     cambia(voce, { stato: "uploading" });
     try {
-      const { language, split } = voce.opzioni;
+      const { language, split, tokens } = voce.opzioni;
       const parametri = new URLSearchParams(
-        voce.link ? { url: voce.link, language, split } : { name: voce.file.name, ...voce.opzioni },
+        voce.link
+          ? { url: voce.link, language, split, tokens }
+          : { name: voce.file.name, ...voce.opzioni },
       );
       const job = await chiedi(`/api/${voce.link ? "youtube" : "jobs"}?${parametri}`, {
         method: "POST",
@@ -249,6 +251,7 @@ $("converti").addEventListener("click", () => {
     ocr: $("ocr").value,
     pages: $("pagine").value,
     split: $("dividi").checked,
+    tokens: $("blocchi").checked ? $("token").value : "",
   };
   for (const voce of voci.filter((v) => v.stato === "chosen")) {
     cambia(voce, { stato: "waiting", opzioni });

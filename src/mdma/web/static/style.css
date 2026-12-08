@@ -112,6 +112,7 @@ fieldset {
 fieldset label { display: flex; flex-direction: column; gap: 0.25rem; }
 fieldset select, fieldset input { font: inherit; padding: 0.3rem; }
 fieldset label.casella { flex-direction: row; align-items: center; align-self: end; }
+#token { width: 6rem; }
 
 #modulo-link { margin-bottom: 1rem; }
 #modulo-link div { display: flex; gap: 0.5rem; }

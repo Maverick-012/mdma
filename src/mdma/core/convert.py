@@ -11,7 +11,13 @@ from mdma.core.detect import Source, inspect_source
 from mdma.core.errors import DestinationExistsError, OutputError, UnsupportedFormatError
 from mdma.core.options import Options
 from mdma.core.registry import Registry, default_registry
-from mdma.core.split import count_chapters, replace_folder, split_chapters
+from mdma.core.split import (
+    count_chapters,
+    estimate_tokens,
+    replace_folder,
+    split_chapters,
+    split_tokens,
+)
 from mdma.core.writer import write_markdown
 
 
@@ -33,7 +39,7 @@ def convert_file(
 
     # Per un link il nome si conosce solo dopo aver letto il titolo.
     folder = output_dir or (source.path.parent if source.path else Path.cwd())
-    split = source.options.split
+    split = source.options.split or bool(source.options.max_tokens)
 
     def target(stem: str) -> Path:
         return folder / (stem if split else f"{stem}.md")
@@ -45,11 +51,15 @@ def convert_file(
     try:
         folder.mkdir(parents=True, exist_ok=True)
         document = converter.convert(source)
+        if len(source.options.languages) == 1:
+            document.language = source.options.languages[0]
         if not source.path:
             destination = target(document.filename or "documento")
             _check_free(destination, overwrite)
         if split:
-            destination = _write_split(document, destination, overwrite, on_progress)
+            destination = _write_split(
+                document, destination, overwrite, on_progress, source.options
+            )
         else:
             write_markdown(document, destination, on_progress=on_progress)
     except OSError as error:
@@ -77,23 +87,31 @@ def _check_free(destination: Path, overwrite: bool) -> None:
         raise DestinationExistsError(f"«{destination}» esiste già: non lo sovrascrivo.")
 
 
-def _write_split(document, destination: Path, overwrite: bool, on_progress) -> Path:
+def _write_split(document, destination: Path, overwrite: bool, on_progress, options) -> Path:
+    """Divide in capitoli, in blocchi di token, o in entrambi. Se non serve, un file solo."""
     work = Path(tempfile.mkdtemp(dir=destination.parent, suffix=".tmp"))
     try:
         whole = work / "intero.md"
         write_markdown(document, whole, on_progress=on_progress)
-        if count_chapters(whole) < 2:
+        chapters = options.split and count_chapters(whole) >= 2
+        if options.split and not chapters:
+            document.warnings.append(
+                "Non ho trovato almeno due capitoli (titoli principali): non divido per capitoli."
+            )
+        limit = options.max_tokens
+        too_big = limit and estimate_tokens(whole.read_text(encoding="utf-8")) > limit
+        if not chapters and not too_big:
             single = destination.with_name(f"{destination.name}.md")
             _check_free(single, overwrite)
             os.replace(whole, single)
-            document.warnings.append(
-                "Non ho trovato almeno due capitoli (titoli principali): ho creato un file unico."
-            )
             return single
-        chapters = work / "capitoli"
-        chapters.mkdir()
-        split_chapters(whole, chapters)
-        replace_folder(chapters, destination)
+        parts = work / "parti"
+        parts.mkdir()
+        if too_big:
+            split_tokens(whole, parts, chapters, limit)
+        else:
+            split_chapters(whole, parts)
+        replace_folder(parts, destination)
         return destination
     finally:
         shutil.rmtree(work, ignore_errors=True)

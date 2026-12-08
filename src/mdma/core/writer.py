@@ -2,13 +2,16 @@
 
 import json
 import os
-import shutil
 import tempfile
 from collections.abc import Callable
 from datetime import date
 from pathlib import Path
 
+from mdma.core.cleaning import tidy_lines
 from mdma.core.document import Document
+from mdma.core.language import detect_language
+
+LANGUAGE_SAMPLE = 20_000
 
 
 def _header(document: Document, today: date) -> str:
@@ -63,9 +66,15 @@ def write_markdown(
             report()
             if last != "\n":
                 output.write("\n")
-        with open(complete, "wb") as output, open(body, "rb") as content:
-            output.write(_header(document, today or date.today()).encode("utf-8"))
-            shutil.copyfileobj(content, output)
+        if not document.language:
+            with open(body, encoding="utf-8") as content:
+                document.language = detect_language([content.read(LANGUAGE_SAMPLE)])
+        with (
+            open(complete, "w", encoding="utf-8", newline="\n") as output,
+            open(body, encoding="utf-8") as content,
+        ):
+            output.write(_header(document, today or date.today()))
+            output.writelines(tidy_lines(content))
         os.replace(complete, destination)
     finally:
         for temporary in temporaries:

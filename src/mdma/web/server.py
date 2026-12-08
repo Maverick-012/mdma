@@ -17,7 +17,7 @@ from starlette.background import BackgroundTask
 from mdma.core.converters import CONVERTERS
 from mdma.core.converters.youtube import video_url
 from mdma.core.errors import InvalidOptionError
-from mdma.core.options import OCR_MODES, Options, parse_languages
+from mdma.core.options import OCR_MODES, Options, parse_languages, parse_tokens
 from mdma.web.jobs import Job, JobManager
 
 HOST = "127.0.0.1"
@@ -79,21 +79,28 @@ def create_app(manager: JobManager) -> FastAPI:
     def formats():
         return {"extensions": sorted(e for c in CONVERTERS for e in c.extensions)}
 
-    def read_options(language: str, ocr: str, pages: str, split: bool) -> Options:
+    def read_options(language: str, ocr: str, pages: str, split: bool, tokens: str) -> Options:
         try:
             languages = parse_languages(language)
+            max_tokens = parse_tokens(tokens)
         except InvalidOptionError as error:
             raise HTTPException(422, str(error)) from error
         if ocr not in OCR_MODES:
             raise HTTPException(422, f"Opzione OCR «{ocr}» non valida.")
-        return Options(languages=languages, ocr=ocr, pages=pages.strip() or None, split=split)
+        return Options(
+            languages=languages,
+            ocr=ocr,
+            pages=pages.strip() or None,
+            split=split,
+            max_tokens=max_tokens,
+        )
 
     @app.post("/api/youtube", status_code=201)
-    def create_link_job(url: str, language: str = "auto", split: bool = False):
+    def create_link_job(url: str, language: str = "auto", split: bool = False, tokens: str = ""):
         clean = video_url(url)
         if clean is None:
             raise HTTPException(422, "Questo non è il link di un video di YouTube.")
-        job = manager.new_link_job(clean, read_options(language, "auto", "", split))
+        job = manager.new_link_job(clean, read_options(language, "auto", "", split, tokens))
         manager.start(job)
         return job.public()
 
@@ -105,8 +112,9 @@ def create_app(manager: JobManager) -> FastAPI:
         ocr: str = "auto",
         pages: str = "",
         split: bool = False,
+        tokens: str = "",
     ):
-        options = read_options(language, ocr, pages, split)
+        options = read_options(language, ocr, pages, split, tokens)
         job = manager.new_job(name, options)
         try:
             # Il corpo della richiesta è il file: arriva e si scrive a blocchi.

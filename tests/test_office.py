@@ -53,7 +53,7 @@ def test_powerpoint(tmp_path, language):
         f"### Note del relatore\n\n{t['note']}\n\n"
         "## Slide 2\n\n"
         f"[{t['link']}]({LINK})\n\n"
-        f"| {header[0]} | {header[1]} |\n| --- | --- |\n| {row[0]} | {row[1]} |\n\n"
+        f"| {header[0]} | {header[1]} |\n| --- | --- |\n| {row[0]} | {row[1]} |\n"
     )
 
 
@@ -71,7 +71,7 @@ def test_excel(tmp_path, language):
         f"| {t['punti'][0]} | {t['punti'][1]} | {t['passi'][0]} |\n| --- | --- | --- |\n"
         "| 2026-03-05 | 25% | 3 |\n"
         "| a\\|b | riga 1<br>riga 2 | TRUE |\n\n"
-        "## Vuoto\n\n(foglio vuoto)\n\n"
+        "## Vuoto\n\n(foglio vuoto)\n"
     )
 
 

@@ -6,6 +6,7 @@ rimuove le testate ripetute e scrive il Markdown.
 """
 
 import os
+import re
 from collections import Counter
 from collections.abc import Iterator
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
@@ -24,6 +25,7 @@ from mdma.core.language import detect_language
 from mdma.core.ocr import default_engine
 from mdma.core.options import LANGUAGES, parse_pages
 from mdma.core.pdf_text import page_elements
+from mdma.core.reflow import fix_spacing, is_noise, join_lines, merge_broken
 from mdma.core.scan import split_spread
 
 DPI = 200
@@ -228,6 +230,7 @@ def _write_pages(source, pages, plan, cache, document) -> Iterator[str]:
     sizes: Counter = Counter()
     heights: Counter = Counter()
     numbered = 0
+    vocabulary: set[str] = set()
     samples: list[str] = []
     for part in _parts(cache, pages):
         for item in part:
@@ -236,6 +239,8 @@ def _write_pages(source, pages, plan, cache, document) -> Iterator[str]:
             elif item.get("h"):
                 heights[item["h"]] += len(item["t"])
         numbered += count_numbered(part)
+        for item in part:
+            vocabulary.update(re.findall(r"[^\W\d_]+(?:-[^\W\d_]+)+", item["t"].lower()))
         if len(samples) < 40:
             samples.append(" ".join(item["t"] for item in clean(part)))
     body_size = sizes.most_common(1)[0][0] if sizes else 0
@@ -250,7 +255,7 @@ def _write_pages(source, pages, plan, cache, document) -> Iterator[str]:
         if any("h" in item for item in items):
             # In un libro con titoli numerati, l'altezza delle lettere fa solo danni.
             items = mark_headings(items, body_height, use_size=numbered < NUMBERED_BOOK)
-        text = _markdown(items, body_size)
+        text = _markdown(items, body_size, document.language, vocabulary)
         if text:
             written = True
             yield text
@@ -267,7 +272,7 @@ def _weighted_median(values: Counter) -> float:
     return 0
 
 
-def _markdown(items: list[dict], body_size: float) -> str:
+def _markdown(items: list[dict], body_size: float, language, vocabulary: set[str]) -> str:
     paragraphs: list[list[dict]] = []
     for item in items:
         if paragraphs and paragraphs[-1][0]["p"] == item["p"]:
@@ -275,10 +280,22 @@ def _markdown(items: list[dict], body_size: float) -> str:
         else:
             paragraphs.append([item])
 
+    paragraphs = merge_broken(
+        paragraphs,
+        # Solo il testo letto con l'OCR, e mai i titoli.
+        text=lambda item: item["t"] if "h" in item and not item.get("level") else "",
+    )
     blocks = []
     for lines in paragraphs:
-        text = "\n".join(line["t"] for line in lines)
+        if lines[0]["k"] != "line":
+            blocks.extend(line["t"] for line in lines)
+            continue
+        from_ocr = "h" in lines[0]
         level = lines[0].get("level") or _heading_level(lines, body_size)
+        if from_ocr and not level and len(lines) == 1 and is_noise(lines[0]["t"]):
+            continue
+        text = join_lines([line["t"] for line in lines], language, vocabulary)
+        text = "\n".join(fix_spacing(row, language, from_ocr) for row in text.split("\n"))
         blocks.append(f"{'#' * level} {' '.join(text.split())}" if level else text)
     return "".join(f"{block}\n\n" for block in blocks)
 
