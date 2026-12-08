@@ -115,8 +115,7 @@ class YouTubeConverter:
 
     def convert(self, source: Source) -> Document:
         with open_video(source.url) as (info, download):
-            requested = source.options.languages[0] if source.options.languages else None
-            language, address, note = _choose(info, requested)
+            language, address, note = _choose(info, source.options.languages)
             events = json.loads(download(address)).get("events", [])
 
         paragraphs = _paragraphs(events)
@@ -155,7 +154,7 @@ def _json3(tracks: dict, code: str) -> str | None:
     return None
 
 
-def _choose(info: dict, requested: str | None) -> tuple[str, str, str | None]:
+def _choose(info: dict, requested: tuple[str, ...]) -> tuple[str, str, str | None]:
     """Lingua, indirizzo della traccia e avviso da mostrare."""
     manual = {k: v for k, v in (info.get("subtitles") or {}).items() if k != "live_chat"}
     automatic = info.get("automatic_captions") or {}
@@ -181,13 +180,15 @@ def _choose(info: dict, requested: str | None) -> tuple[str, str, str | None]:
         return None
 
     if requested:
-        if found := find(requested):
-            return found
+        for code in requested:
+            if found := find(code):
+                return found
         available = sorted(
             {NAMES[code] for code in LANGUAGES if _json3(manual, code) or automatic_track(code)}
         )
         others = f" Ci sono in: {', '.join(available)}." if available else ""
-        raise NoSubtitlesError(f"Questo video non ha sottotitoli in {NAMES[requested]}.{others}")
+        wanted = " o ".join(NAMES[code] for code in requested)
+        raise NoSubtitlesError(f"Questo video non ha sottotitoli in {wanted}.{others}")
 
     # Lingua originale; se non si conosce, la prima tra quelle supportate scritta a mano.
     candidates = ([spoken] if spoken else []) + [c for c in LANGUAGES if _json3(manual, c)]

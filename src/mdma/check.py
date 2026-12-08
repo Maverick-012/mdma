@@ -2,6 +2,7 @@
 
 import sys
 
+from mdma.core.errors import OcrError
 from mdma.core.ocr import default_engine
 from mdma.core.options import LANGUAGES
 
@@ -13,7 +14,10 @@ def ocr_status() -> int:
     engine = default_engine()
     if not engine.is_available():
         return 3
-    return 0 if set(LANGUAGES) <= engine.languages() else 4
+    try:
+        return 0 if set(LANGUAGES) <= engine.languages() else 4
+    except OcrError:
+        return 4
 
 
 def ocr_report() -> str:
@@ -23,7 +27,10 @@ def ocr_report() -> str:
             f"Attenzione: {engine.name} non è installato. Tutto funziona, tranne la lettura "
             f"dei PDF scansionati.\n{engine.install_help()}"
         )
-    installed = engine.languages()
+    try:
+        installed = engine.languages()
+    except OcrError as error:
+        return f"Attenzione: {engine.name} è installato ma non si avvia.\n{error}"
     missing = [NAMES[code] for code in LANGUAGES if code not in installed]
     if missing:
         return (

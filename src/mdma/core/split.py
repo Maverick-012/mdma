@@ -100,6 +100,13 @@ def estimate_tokens(text: str) -> int:
     return math.ceil(len(text) / CHARS_PER_TOKEN)
 
 
+def estimate_file_tokens(path: Path) -> int:
+    """Come `estimate_tokens`, leggendo il file a pezzi."""
+    with open(path, encoding="utf-8") as stream:
+        length = sum(len(chunk) for chunk in iter(lambda: stream.read(64 * 1024), ""))
+    return math.ceil(length / CHARS_PER_TOKEN)
+
+
 def _blocks(lines: Iterator[str]) -> Iterator[str]:
     """Paragrafi, titoli, tabelle e blocchi di codice, uno alla volta."""
     block: list[str] = []

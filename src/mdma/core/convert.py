@@ -13,7 +13,7 @@ from mdma.core.options import Options
 from mdma.core.registry import Registry, default_registry
 from mdma.core.split import (
     count_chapters,
-    estimate_tokens,
+    estimate_file_tokens,
     replace_folder,
     split_chapters,
     split_tokens,
@@ -111,7 +111,7 @@ def _write_split(document, destination: Path, overwrite: bool, on_progress, opti
                 "Non ho trovato almeno due capitoli (titoli principali): non divido per capitoli."
             )
         limit = options.max_tokens
-        too_big = limit and estimate_tokens(whole.read_text(encoding="utf-8")) > limit
+        too_big = limit and estimate_file_tokens(whole) > limit
         if not chapters and not too_big:
             single = destination.with_name(f"{destination.name}.md")
             _check_free(single, overwrite)

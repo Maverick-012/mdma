@@ -1,6 +1,7 @@
 """Cartelle di lavoro Excel (.xlsx): una sezione per foglio, lette riga per riga."""
 
 import re
+from collections import Counter
 from collections.abc import Iterator
 from datetime import datetime, time
 from itertools import islice
@@ -43,7 +44,7 @@ def _sheets(source: Source, document: Document) -> Iterator[str]:
             sheet.reset_dimensions()
             formula_sheet.reset_dimensions()
             yield f"## {sheet.title}\n\n"
-            unsaved: list[str] = []
+            unsaved: Counter = Counter()
             rows = _rows(sheet, formula_sheet, unsaved)
             header = next(rows, None)
             if header is None:
@@ -51,8 +52,8 @@ def _sheets(source: Source, document: Document) -> Iterator[str]:
             else:
                 has_data = True
                 yield from _tables(sheet.title, header, rows, document.warnings)
-            if unsaved:
-                count = "1 formula" if len(unsaved) == 1 else f"{len(unsaved)} formule"
+            if total := unsaved["formule"]:
+                count = "1 formula" if total == 1 else f"{total} formule"
                 document.warnings.append(
                     f"Foglio «{sheet.title}»: {count} senza risultato salvato, ho scritto la "
                     "formula. Apri il file con Excel e salvalo per avere i valori."
@@ -84,15 +85,14 @@ def _tables(title, header, rows, warnings) -> Iterator[str]:
         yield f"> {warning}\n\n"
 
 
-def _rows(sheet, formula_sheet, unsaved: list[str]) -> Iterator[list[str]]:
+def _rows(sheet, formula_sheet, unsaved: Counter) -> Iterator[list[str]]:
     for cells, formulas in zip(sheet.iter_rows(), formula_sheet.iter_rows(), strict=True):
         values = [_value(cell) for cell in cells]
         for index, (cell, formula) in enumerate(zip(cells, formulas, strict=True)):
             # Un risultato «stringa vuota» salvato ha tipo «str»: quello è giusto così.
             if cell.value is None and cell.data_type != "str" and formula.data_type == "f":
-                text = str(getattr(formula.value, "text", formula.value))
-                values[index] = text
-                unsaved.append(text)
+                values[index] = str(getattr(formula.value, "text", formula.value))
+                unsaved["formule"] += 1
         while values and not values[-1]:
             values.pop()
         if values:

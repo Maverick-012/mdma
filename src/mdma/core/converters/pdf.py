@@ -5,6 +5,7 @@ memoria non cresce con il libro e un'interruzione non fa perdere il lavoro). La 
 rimuove le testate ripetute e scrive il Markdown.
 """
 
+import math
 import os
 import re
 from collections import Counter
@@ -34,6 +35,8 @@ MIN_TEXT = 20
 # Una pagina coperta da un'immagine, con poco testo: è una scansione con un timbro o una firma.
 OVERLAY_TEXT = 200
 FULL_PAGE = 0.8
+# Circa un A1 a 200 dpi: oltre, si abbassa la risoluzione per non esaurire la memoria.
+MAX_PIXELS = 30_000_000
 SAMPLES = 5
 NUMBERED_BOOK = 3
 NAMES = {"it": "italiano", "en": "inglese", "fr": "francese", "de": "tedesco"}
@@ -108,7 +111,9 @@ def _has_text(pdf: pdfium.PdfDocument, number: int) -> bool:
 
 def _render(pdf: pdfium.PdfDocument, number: int):
     page = pdf[number]
-    image = page.render(scale=DPI / 72, grayscale=True).to_pil()
+    width, height = page.get_size()
+    scale = min(DPI / 72, math.sqrt(MAX_PIXELS / (width * height)))
+    image = page.render(scale=scale, grayscale=True).to_pil()
     page.close()
     return image
 

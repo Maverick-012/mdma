@@ -40,10 +40,22 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y tesseract-ocr tesseract-ocr-ita tesseract-ocr-fra tesseract-ocr-deu
+      - name: Installa Tesseract con le quattro lingue su Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          choco install tesseract --yes --no-progress
+          $data = "$env:ProgramFiles\Tesseract-OCR\tessdata"
+          foreach ($code in "ita", "fra", "deu") {
+            Invoke-WebRequest -Uri "https://github.com/tesseract-ocr/tessdata_fast/raw/4.1.0/$code.traineddata" -OutFile "$data\$code.traineddata"
+          }
       - run: python -m pip install -e ".[dev]"
       - run: ruff check .
       - run: ruff format --check .
+      # Se Tesseract manca, i test dell'OCR devono fallire invece di essere saltati.
       - run: python -m pytest -q
+        env:
+          MDMA_REQUIRE_OCR: "1"
 
   # Come farebbe un utente: cartella appena scaricata, solo lo script di avvio.
   avvio:

@@ -13,6 +13,7 @@ from mdma.core.detect import Source
 from mdma.core.document import Document
 
 BODY_PLACEHOLDERS = (PP_PLACEHOLDER.BODY, PP_PLACEHOLDER.OBJECT)
+SAFE_LINKS = ("http://", "https://", "mailto:")
 
 
 class PptxConverter:
@@ -111,5 +112,9 @@ def _paragraph(paragraph) -> str:
 
 
 def _run(run) -> str:
-    address = run.hyperlink.address
-    return f"[{run.text}]({address})" if address and run.text.strip() else run.text
+    address = run.hyperlink.address or ""
+    # Solo indirizzi innocui, come per Word ed ePub: niente «javascript:» o file locali.
+    if not address.lower().startswith(SAFE_LINKS) or not run.text.strip():
+        return run.text
+    address = address.replace(" ", "%20").replace("(", "%28").replace(")", "%29")
+    return f"[{run.text}]({address})"

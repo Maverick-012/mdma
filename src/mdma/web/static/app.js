@@ -46,8 +46,17 @@ async function ripristina() {
 }
 
 function chiudiAnteprima() {
+  const voce = inAnteprima;
+  const aveva = $("anteprima").contains(document.activeElement);
   inAnteprima = null;
   $("anteprima").hidden = true;
+  // Chi usa la tastiera torna al pulsante da cui era partito.
+  if (aveva && voce) metti(voce.riga, "Anteprima");
+}
+
+function metti(riga, testo) {
+  const comandi = [...riga.querySelectorAll("button, a")];
+  (comandi.find((c) => c.textContent === testo) || comandi[0])?.focus();
 }
 
 function crea(tag, testo, classe) {
@@ -102,6 +111,10 @@ function disegna(voce) {
   if (voce.stato === "done") {
     const scarica = crea("a", "Scarica", "pulsante");
     scarica.href = `/api/jobs/${voce.id}/download`;
+    scarica.addEventListener("click", (evento) => {
+      evento.preventDefault();
+      scaricaSeEsiste([voce], scarica.href);
+    });
     parti.push(pulsante("Anteprima", () => mostraAnteprima(voce)), scarica);
   }
   if (ATTIVI.includes(voce.stato)) {
@@ -114,7 +127,25 @@ function disegna(voce) {
   }
   if (voce.errore) parti.push(crea("p", voce.errore, "dettaglio errore"));
   for (const avviso of voce.avvisi) parti.push(crea("p", `Avviso: ${avviso}`, "dettaglio"));
+  // Ridisegnando la riga non si deve perdere il fuoco della tastiera.
+  const attivo = voce.riga.contains(document.activeElement) && document.activeElement.textContent;
   voce.riga.replaceChildren(...parti);
+  if (attivo) metti(voce.riga, attivo);
+}
+
+// Se il programma è stato riavviato il risultato non c'è più: meglio dirlo sulla riga che
+// lasciare il browser su una pagina di errore.
+async function scaricaSeEsiste(daScaricare, indirizzo) {
+  let mancanti = 0;
+  for (const voce of daScaricare) {
+    try {
+      await chiedi(`/api/jobs/${voce.id}`);
+    } catch (errore) {
+      mancanti += 1;
+      if (!(errore instanceof TypeError)) cambia(voce, { stato: "error", errore: errore.message });
+    }
+  }
+  if (!mancanti) window.location.href = indirizzo;
 }
 
 function rimanente(voce) {
@@ -134,7 +165,13 @@ function aggiornaPulsanti() {
 }
 
 function cambia(voce, dati) {
+  const prima = voce.stato;
   Object.assign(voce, dati);
+  // Ai lettori di schermo si annunciano solo gli esiti, non ogni passo dell'avanzamento.
+  if (voce.stato !== prima && ["done", "error", "cancelled"].includes(voce.stato)) {
+    const esito = ETICHETTE[voce.stato].replace(/^[✓✗] /, "");
+    $("annunci").textContent = `${voce.file.name}: ${esito}. ${voce.errore || ""}`;
+  }
   if (voci.includes(voce)) ricorda();
   disegna(voce);
   aggiornaPulsanti();
@@ -177,11 +214,8 @@ async function carica() {
     voce.interruttore = new AbortController();
     cambia(voce, { stato: "uploading" });
     try {
-      const { language, split, tokens } = voce.opzioni;
       const parametri = new URLSearchParams(
-        voce.link
-          ? { url: voce.link, language, split, tokens }
-          : { name: voce.file.name, ...voce.opzioni },
+        voce.link ? { url: voce.link, ...voce.opzioni } : { name: voce.file.name, ...voce.opzioni },
       );
       const job = await chiedi(`/api/${voce.link ? "youtube" : "jobs"}?${parametri}`, {
         method: "POST",
@@ -234,7 +268,19 @@ async function annulla(voce) {
 function riprova(voce) {
   if (inAnteprima === voce) chiudiAnteprima();
   Object.assign(voce, { id: undefined, primo: undefined, errore: null, avvisi: [], totale: null });
-  cambia(voce, { stato: "chosen" });
+  cambia(voce, { stato: "waiting", opzioni: leggiOpzioni() });
+  metti(voce.riga, "Annulla");
+  carica();
+}
+
+function leggiOpzioni() {
+  return {
+    language: $("lingua").value,
+    ocr: $("ocr").value,
+    pages: $("pagine").value,
+    split: $("dividi").checked,
+    tokens: $("blocchi").checked ? $("token").value || "6000" : "",
+  };
 }
 
 function rimuovi(voce) {
@@ -254,6 +300,7 @@ async function mostraAnteprima(voce) {
     $("anteprima").hidden = false;
     inAnteprima = voce;
     $("anteprima").scrollIntoView({ behavior: "smooth" });
+    $("anteprima-titolo").focus({ preventScroll: true });
   } catch (errore) {
     cambia(voce, { errore: messaggio(errore) });
   }
@@ -283,13 +330,7 @@ $("zona").addEventListener("drop", (evento) => {
 });
 
 $("converti").addEventListener("click", () => {
-  const opzioni = {
-    language: $("lingua").value,
-    ocr: $("ocr").value,
-    pages: $("pagine").value,
-    split: $("dividi").checked,
-    tokens: $("blocchi").checked ? $("token").value || "6000" : "",
-  };
+  const opzioni = leggiOpzioni();
   for (const voce of voci.filter((v) => v.stato === "chosen")) {
     cambia(voce, { stato: "waiting", opzioni });
   }
@@ -297,8 +338,13 @@ $("converti").addEventListener("click", () => {
 });
 
 $("tutto").addEventListener("click", () => {
-  const pronti = voci.filter((v) => v.stato === "done").map((v) => `id=${v.id}`);
-  window.location.href = `/api/download.zip?${pronti.join("&")}`;
+  const pronti = voci.filter((v) => v.stato === "done");
+  scaricaSeEsiste(pronti, `/api/download.zip?${pronti.map((v) => `id=${v.id}`).join("&")}`);
+});
+
+// Chi cambia il numero di token vuole dividere in blocchi.
+$("token").addEventListener("input", () => {
+  $("blocchi").checked = true;
 });
 
 $("chiudi").addEventListener("click", chiudiAnteprima);

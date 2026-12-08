@@ -253,17 +253,19 @@ def test_dalla_riga_di_comando(tmp_path, video, capsys):
 
 
 def test_dalla_pagina_web(tmp_path, video):
+    import web_workers
     from fastapi.testclient import TestClient
     from test_web import BASE, HEADERS, wait
 
     from mdma.web.jobs import JobManager, convert_worker
     from mdma.web.server import create_app
 
-    manager = JobManager(tmp_path / "lavoro")
+    # Un lavoratore finto: il test non deve mai contattare YouTube.
+    manager = JobManager(tmp_path / "lavoro", worker=web_workers.never_ends)
     with TestClient(create_app(manager), base_url=BASE, headers=HEADERS) as client:
         bad = client.post("/api/youtube", params={"url": "https://vimeo.com/1"})
         assert bad.status_code == 422 and "YouTube" in bad.json()["detail"]
-        # Il processo figlio non vede il video finto: si controlla solo l'avvio del lavoro...
+        # Nel server si controlla solo l'avvio del lavoro...
         response = client.post("/api/youtube", params={"url": URL})
         assert response.status_code == 201 and response.json()["name"] == CLEAN_URL
         client.post(f"/api/jobs/{response.json()['id']}/cancel")

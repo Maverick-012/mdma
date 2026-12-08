@@ -61,18 +61,19 @@
       Il programma non risponde. Controlla che la finestra di MDMA sia ancora aperta.
     </p>
 
-    <ul id="elenco" aria-live="polite"></ul>
+    <ul id="elenco"></ul>
+    <p id="annunci" class="solo-lettori" role="status"></p>
     <button id="tutto" hidden>Scarica tutto (ZIP)</button>
 
     <section id="anteprima" hidden>
       <header>
-        <h2 id="anteprima-titolo"></h2>
+        <h2 id="anteprima-titolo" tabindex="-1"></h2>
         <button id="chiudi" class="secondario">Chiudi</button>
       </header>
       <p id="anteprima-nota" class="nota" hidden>
         Anteprima parziale: il file scaricato è completo.
       </p>
-      <pre id="anteprima-testo"></pre>
+      <pre id="anteprima-testo" tabindex="0"></pre>
     </section>
   </main>
   <script src="/static/app.js"></script>

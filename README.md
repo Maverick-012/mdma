@@ -154,7 +154,8 @@ messo tra virgolette.
 ## Dove finiscono i dati
 
 - I file caricati nella pagina vengono copiati in una cartella temporanea e **cancellati dopo
-  la conversione**; i risultati si cancellano quando chiudi MDMA.
+  la conversione**; i risultati si cancellano quando chiudi MDMA con `Ctrl+C`. Se invece
+  chiudi la finestra, vengono cancellati a un avvio successivo (almeno 10 minuti dopo).
 - Se interrompi la lettura di un PDF, le pagine già lette restano salvate per poter riprendere
   (`%LOCALAPPDATA%\mdma\cache` su Windows, `~/.cache/mdma` altrove). Si cancellano a lavoro
   finito, e comunque dopo una settimana, alla conversione successiva di un PDF.

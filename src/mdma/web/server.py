@@ -96,11 +96,18 @@ def create_app(manager: JobManager) -> FastAPI:
         )
 
     @app.post("/api/youtube", status_code=201)
-    def create_link_job(url: str, language: str = "auto", split: bool = False, tokens: str = ""):
+    def create_link_job(
+        url: str,
+        language: str = "auto",
+        ocr: str = "auto",
+        pages: str = "",
+        split: bool = False,
+        tokens: str = "",
+    ):
         clean = video_url(url)
         if clean is None:
             raise HTTPException(422, link_problem(url))
-        job = manager.new_link_job(clean, read_options(language, "auto", "", split, tokens))
+        job = manager.new_link_job(clean, read_options(language, ocr, pages, split, tokens))
         manager.start(job)
         return job.public()
 

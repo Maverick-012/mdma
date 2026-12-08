@@ -41,9 +41,15 @@ def _run(arguments: list[str], data: bytes | None = None) -> str:
     # Si leggono più pagine insieme: un solo thread per ciascuna evita che si ostacolino.
     environment = {**os.environ, "OMP_THREAD_LIMIT": "1"}
     flags = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
-    result = subprocess.run(
-        arguments, input=data, capture_output=True, env=environment, creationflags=flags
-    )
+    try:
+        result = subprocess.run(
+            arguments, input=data, capture_output=True, env=environment, creationflags=flags
+        )
+    except OSError as error:
+        raise OcrError(
+            "Non riesco ad avviare Tesseract: forse è bloccato dall'antivirus o dalle regole "
+            f"del computer. Dettaglio: {error}"
+        ) from error
     if result.returncode:
         detail = result.stderr.decode("utf-8", "replace").strip()[-300:]
         raise OcrError(f"Tesseract non è riuscito a leggere una pagina. Dettaglio: {detail}")

@@ -201,7 +201,7 @@ def test_capitoli_scaricati_come_zip_dal_web(tmp_path):
         assert job["state"] == "done", job
         assert job["output"] == "it.zip"
         preview = client.get(f"/api/jobs/{job['id']}/preview").json()
-        assert "00" not in preview["text"][:3] and "- [La città]" in preview["text"]
+        assert "## Indice" in preview["text"] and "- [La città]" in preview["text"]
         single = client.get(f"/api/jobs/{job['id']}/download")
         with zipfile.ZipFile(io.BytesIO(single.content)) as archive:
             assert "it/00-indice.md" in archive.namelist() and len(archive.namelist()) == 4
