@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "mdma"
-version = "0.1.0"
+version = "0.1.1"
 description = "Converte documenti in Markdown leggibile dai programmi AI"
 requires-python = ">=3.11"
 dependencies = [
