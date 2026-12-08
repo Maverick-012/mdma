@@ -92,6 +92,7 @@ def replace_folder(new: Path, destination: Path) -> None:
 # Stima prudente per le quattro lingue: il conteggio esatto dipende dal modello.
 CHARS_PER_TOKEN = 3.5
 CRUMB_SPACE = 300
+MIN_BODY = 600
 HEADING = re.compile(r"^(#{1,6}) (.*)")
 
 
@@ -200,7 +201,8 @@ def split_tokens(source: Path, folder: Path, by_chapter: bool, max_tokens: int) 
     """Scrive in `folder` (vuota) l'indice e parti di al massimo `max_tokens` token."""
     lines = _chapter_starts(source)
     header = "".join(_read_header(lines))
-    size = int(max_tokens * CHARS_PER_TOKEN) - len(header) - CRUMB_SPACE
+    # Con un'intestazione enorme resta comunque spazio per il testo: meglio sforare che perderlo.
+    size = max(int(max_tokens * CHARS_PER_TOKEN) - len(header) - CRUMB_SPACE, MIN_BODY)
     width = max(2, len(str(source.stat().st_size // size * 2 + 1)))
     links: list[str] = []
     for context, blocks in _pack(_blocks(line for line, _ in lines), size, by_chapter):

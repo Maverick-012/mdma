@@ -1,6 +1,6 @@
 """Struttura interna comune prodotta da tutti i convertitori."""
 
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 
 
@@ -24,5 +24,7 @@ class Document:
     done: int = 0
     total: int | None = None
     """Avanzamento (slide, fogli...), aggiornato dal generatore. `None`: non misurabile."""
+    on_saved: list[Callable[[], None]] = field(default_factory=list)
+    """Da eseguire solo dopo che il risultato è stato salvato."""
     warnings: list[str] = field(default_factory=list)
     """Avvisi per l'utente. Con `blocks` generatore sono completi solo a fine scrittura."""

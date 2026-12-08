@@ -1,5 +1,7 @@
 """Testo, titoli, tabelle e colonne di una pagina PDF che contiene testo vero."""
 
+from pdfminer.pdftypes import resolve1
+
 from mdma.core import markdown
 
 ROW_TOLERANCE = 3
@@ -19,7 +21,13 @@ def page_elements(page) -> list[dict]:
         return not any(x0 <= x <= x1 and top <= y <= bottom for x0, top, x1, bottom in boxes)
 
     words = [w for w in page.extract_words(extra_attrs=["size"]) if outside_tables(w)]
-    items = [_line(segment) for row in _rows(words) for segment in _segments(row)]
+    sizes = sorted(w["size"] for w in words)
+    words += _field_values(page, sizes[len(sizes) // 2] if sizes else 11)
+    items = []
+    for row in _rows(words):
+        # Una riga ha un'altezza sola: così l'ordine resta da sinistra a destra.
+        top = min(word["top"] for word in row)
+        items += [_line(segment) | {"top": top} for segment in _segments(row)]
     for table in tables:
         rows = [[cell or "" for cell in row] for row in table.extract()]
         if rows:
@@ -29,6 +37,37 @@ def page_elements(page) -> list[dict]:
 
     items.sort(key=lambda item: (item["top"], item["x0"]))
     return _paragraphs(_reading_order(items, page.width))
+
+
+def _field_values(page, size: float) -> list[dict]:
+    """I valori inseriti in un modulo compilabile: non fanno parte del testo della pagina."""
+    values = []
+    for annotation in page.annots or []:
+        data = annotation.get("data") or {}
+        if getattr(resolve1(data.get("Subtype")), "name", None) != "Widget":
+            continue
+        parent = resolve1(data.get("Parent")) or {}
+        value = resolve1(data.get("V", parent.get("V")))
+        if isinstance(value, bytes):
+            encoding = "utf-16" if value.startswith((b"\xfe\xff", b"\xff\xfe")) else "cp1252"
+            value = value.decode(encoding, "replace")
+        else:
+            value = getattr(value, "name", value if isinstance(value, str) else None)
+        if not value or value == "Off":
+            continue
+        height = annotation["bottom"] - annotation["top"]
+        top = annotation["top"] + max(0, (height - size) / 2)
+        values.append(
+            {
+                "text": " ".join(str(value).split()),
+                "x0": annotation["x0"],
+                "x1": annotation["x1"],
+                "top": top,
+                "bottom": top + size,
+                "size": size,
+            }
+        )
+    return values
 
 
 def _rows(words: list[dict]) -> list[list[dict]]:

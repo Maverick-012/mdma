@@ -65,6 +65,26 @@ jobs:
       - if: runner.os != 'Windows'
         run: ./avvia.sh --solo-prepara
 
+  # Percorsi con accenti, come in «C:\Users\Niccolò».
+  accenti:
+    name: Avvio da una cartella con accenti
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - shell: pwsh
+        run: |
+          $dest = Join-Path $env:RUNNER_TEMP "cartella di Niccolò"
+          Copy-Item -Recurse . $dest
+          cmd /c "`"$dest\avvia.bat`" --solo-prepara < nul"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Remove-Item Env:PYTHONPATH -ErrorAction SilentlyContinue
+          & "$dest\.venv\Scripts\python.exe" -m mdma.cli --help
+          exit $LASTEXITCODE
+
   mac:
     name: Mac (a richiesta)
     if: github.event_name == 'workflow_dispatch' && inputs.mac

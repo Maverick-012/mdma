@@ -8,7 +8,8 @@ import re
 CODE = re.compile(r"^\s*/?[A-Z][A-Z0-9_]{2,}\s*,\s*\S")
 """Comandi e dati come «PPATH,1,37»: non si uniscono e non si ritoccano."""
 LIST_ITEM = re.compile(r"^\s*(?:[-•●▪◦*–]|\d{1,2}[.)]|[a-zA-Z]\))\s")
-HYPHEN_END = re.compile(r"([^\W\d_]+(?:-[^\W\d_]+)*)[-‐]$")
+SOFT_HYPHEN = "\u00ad"
+HYPHEN_END = re.compile(r"([^\W\d_]+(?:-[^\W\d_]+)*)[-‐\u00ad]$")
 FIRST_WORD = re.compile(r"^[^\W\d_]+(?:-[^\W\d_]+)*")
 # Una riga molto più corta delle altre non è andata a capo per mancanza di spazio.
 SHORT_LINE = 0.6
@@ -23,6 +24,10 @@ ELIDED = {
     "it": "l|d|un|dell|nell|all|dall|sull|coll|quell|quest|sant|c|dov|com",
     "fr": "l|d|j|n|s|c|m|t|qu|jusqu|lorsqu|puisqu",
 }
+# Si elide solo davanti a vocale o h.
+VOWEL = "[aeiouhàâäéèêëìíîïòóôöùúûüœæ]"
+# La parola (o le parole) seguite da un apice di chiusura: erano virgolette.
+QUOTED = r"[^\W\d_]*(?:\s+[^\W\d_]+)*[’'](?![^\W\d_])"
 SHORT_WORDS = {"sì", "si", "no", "è", "ok", "on", "ja", "so", "oh", "ah"}
 
 
@@ -43,6 +48,9 @@ def join_lines(lines: list[str], language: str | None, vocabulary: set[str]) -> 
             or (not hyphen and len(previous) < SHORT_LINE * longest)
         ):
             text += "\n" + line
+        elif previous.endswith(SOFT_HYPHEN):
+            # Un trattino morbido esiste solo per andare a capo: la parola è una.
+            text = text[:-1] + line
         elif hyphen and (head := FIRST_WORD.match(line)):
             text = _join_hyphen(text, line, hyphen.group(1), head.group(), language, vocabulary)
         elif language in ELIDED and previous[-1:] in "'’" and previous[-2:-1].isalpha():
@@ -68,7 +76,7 @@ def fix_spacing(text: str, language: str | None, from_ocr: bool) -> str:
     """Apostrofi staccati e, nel testo letto con l'OCR, spazi attorno alla punteggiatura."""
     if language in ELIDED:
         text = re.sub(
-            rf"\b({ELIDED[language]})(?:\s+[’‘']\s*|‘\s*|[’']\s+)(?=[^\W\d_])",
+            rf"\b({ELIDED[language]})(?:\s+[’‘']\s*|‘\s*|[’']\s+)(?={VOWEL})(?!{QUOTED})",
             r"\1’",
             text,
             flags=re.IGNORECASE,

@@ -9,6 +9,7 @@ from pathlib import Path
 
 from mdma.core.cleaning import tidy_lines
 from mdma.core.document import Document
+from mdma.core.errors import DestinationExistsError
 from mdma.core.language import detect_language
 
 LANGUAGE_SAMPLE = 20_000
@@ -37,6 +38,7 @@ def write_markdown(
     destination: Path,
     today: date | None = None,
     on_progress: Callable[[int, int], None] | None = None,
+    overwrite: bool = True,
 ) -> None:
     """Scrive il documento in UTF-8. Se qualcosa fallisce, non lascia file a metà.
 
@@ -75,6 +77,9 @@ def write_markdown(
         ):
             output.write(_header(document, today or date.today()))
             output.writelines(tidy_lines(content))
+        # Ricontrollato qui: il file può essere comparso durante una conversione lunga.
+        if not overwrite and destination.exists():
+            raise DestinationExistsError(f"«{destination}» esiste già: non lo sovrascrivo.")
         os.replace(complete, destination)
     finally:
         for temporary in temporaries:

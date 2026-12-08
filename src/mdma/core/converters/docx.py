@@ -2,6 +2,7 @@
 
 import mammoth
 
+from mdma.core.converters.equations import with_readable_equations
 from mdma.core.converters.html import to_markdown
 from mdma.core.converters.office import empty, reading
 from mdma.core.detect import Source
@@ -20,12 +21,19 @@ class DocxConverter:
     def convert(self, source: Source) -> Document:
         # mammoth legge l'intero documento: i .docx non si possono elaborare a blocchi.
         with reading(source), open(source.path, "rb") as stream:
+            readable, has_equations = with_readable_equations(stream)
             html = mammoth.convert_to_html(
-                stream,
+                readable,
                 style_map=STYLE_MAP,
                 convert_image=mammoth.images.img_element(lambda image: {"src": ""}),
             ).value
             markdown = to_markdown(html)
         if not markdown:
             raise empty(source)
-        return Document(title=source.path.stem, source=source.path.name, blocks=[markdown])
+        document = Document(title=source.path.stem, source=source.path.name, blocks=[markdown])
+        if has_equations:
+            document.warnings.append(
+                "Il documento contiene equazioni: le ho scritte su una riga (per esempio "
+                "c^2 o a/b). Controllale sull'originale."
+            )
+        return document

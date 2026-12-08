@@ -169,6 +169,8 @@ def _apply_chapters(soup: BeautifulSoup, body, entries: list[Entry]) -> None:
         target = soup.find(id=entry.anchor) if entry.anchor else None
         if target is None:
             target = body.find(True) or body
+        # L'ancora può stare dentro il titolo: allora vale il titolo che la contiene.
+        target = target.find_parent(HEADINGS) or target
         heading = target if target.name in HEADINGS else target.find(HEADINGS)
         if heading is None or not _same_title(heading.get_text(), entry.label):
             heading = soup.new_tag("h1")

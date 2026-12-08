@@ -1,5 +1,6 @@
 """Cartelle di lavoro Excel (.xlsx): una sezione per foglio, lette riga per riga."""
 
+import re
 from collections.abc import Iterator
 from datetime import datetime, time
 from itertools import islice
@@ -98,6 +99,20 @@ def _rows(sheet, formula_sheet, unsaved: list[str]) -> Iterator[list[str]]:
             yield values
 
 
+def _number(value: int | float, number_format: str) -> str:
+    # Il testo tra virgolette o dopo «\\» è scritto così com'è, non è un comando.
+    commands = re.sub(r'"[^"]*"|\\.', "", number_format)
+    if "%" in commands:
+        return f"{value * 100:.10g}%"
+    text = str(value) if isinstance(value, int) else f"{value:.15g}"
+    # Codici con zeri iniziali, come i CAP.
+    if re.fullmatch("0{2,}", commands) and value == int(value) and value >= 0:
+        text = str(int(value)).zfill(len(commands))
+    if re.search(r'"\s*%\s*"|\\%', number_format):
+        text += "%"
+    return text
+
+
 def _value(cell) -> str:
     value = cell.value
     if value is None:
@@ -105,9 +120,7 @@ def _value(cell) -> str:
     if isinstance(value, bool):
         return "TRUE" if value else "FALSE"
     if isinstance(value, int | float):
-        if "%" in (cell.number_format or ""):
-            return f"{value * 100:.10g}%"
-        return str(value) if isinstance(value, int) else f"{value:.15g}"
+        return _number(value, (cell.number_format or "").split(";")[0])
     if isinstance(value, datetime):
         return value.date().isoformat() if value.time() == time() else value.isoformat(" ")
     return str(value)

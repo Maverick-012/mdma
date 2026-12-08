@@ -4,6 +4,8 @@ from collections.abc import Iterator
 
 import pptx
 from pptx.enum.shapes import MSO_SHAPE_TYPE, PP_PLACEHOLDER
+from pptx.oxml.ns import qn
+from pptx.text.text import _Run
 
 from mdma.core import markdown
 from mdma.core.converters.office import empty, reading
@@ -81,15 +83,31 @@ def _text(shape) -> str:
     text = ""
     previous_was_item = False
     for paragraph in shape.text_frame.paragraphs:
-        line = "".join(_run(run) for run in paragraph.runs).strip()
+        line = _paragraph(paragraph).strip()
         if not line:
             continue
         is_item = is_list or paragraph.level > 0
         if text:
             text += "\n" if is_item and previous_was_item else "\n\n"
-        text += f"{'  ' * paragraph.level}- {line}" if is_item else line
+        indent = "  " * paragraph.level
+        if is_item:
+            line = indent + "- " + line.replace("\n", f"\n{indent}  ")
+        text += line
         previous_was_item = is_item
     return f"{text}\n\n" if text else ""
+
+
+def _paragraph(paragraph) -> str:
+    """Testo, a capo manuali e campi (date, numeri di slide), nell'ordine in cui compaiono."""
+    pieces = []
+    for child in paragraph._p:
+        if child.tag == qn("a:r"):
+            pieces.append(_run(_Run(child, paragraph)))
+        elif child.tag == qn("a:br"):
+            pieces.append("\n")
+        elif child.tag == qn("a:fld"):
+            pieces.append(child.findtext(qn("a:t")) or "")
+    return "\n".join(piece.strip() for piece in "".join(pieces).split("\n"))
 
 
 def _run(run) -> str:

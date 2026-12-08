@@ -2,7 +2,6 @@
 
 import io
 import os
-import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -18,8 +17,14 @@ MIN_CONFIDENCE = 45
 
 
 def find_executable() -> str | None:
-    if found := shutil.which("tesseract"):
-        return found
+    # Non si usa shutil.which: su Windows guarda prima nella cartella corrente, dove un
+    # archivio di documenti potrebbe contenere un falso «tesseract.exe».
+    name = "tesseract.exe" if sys.platform == "win32" else "tesseract"
+    for entry in os.environ.get("PATH", "").split(os.pathsep):
+        folder = entry.strip('"')
+        candidate = Path(folder) / name
+        if os.path.isabs(folder) and candidate.is_file() and os.access(candidate, os.X_OK):
+            return str(candidate)
     # L'installatore per Windows non sempre aggiunge Tesseract al PATH.
     for variable, folder in (
         ("ProgramFiles", "Tesseract-OCR"),

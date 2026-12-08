@@ -47,6 +47,9 @@ def convert_file(
     destination = target(source.path.stem) if source.path else folder
     if source.path:
         _check_free(destination, overwrite)
+        if split:
+            # Se non ci sarà niente da dividere si scriverà il file unico: va controllato ora.
+            _check_free(folder / f"{source.path.stem}.md", overwrite)
 
     try:
         folder.mkdir(parents=True, exist_ok=True)
@@ -68,12 +71,14 @@ def convert_file(
                 document, destination, overwrite, on_progress, source.options
             )
         else:
-            write_markdown(document, destination, on_progress=on_progress)
+            write_markdown(document, destination, on_progress=on_progress, overwrite=overwrite)
     except OSError as error:
         raise OutputError(
             f"Non riesco a scrivere «{destination}»: controlla la cartella e i permessi. "
             f"Dettaglio tecnico: {type(error).__name__}: {error}"
         ) from error
+    for action in document.on_saved:
+        action()
     if on_warning:
         for warning in document.warnings:
             on_warning(warning)
@@ -112,6 +117,7 @@ def _write_split(document, destination: Path, overwrite: bool, on_progress, opti
             _check_free(single, overwrite)
             os.replace(whole, single)
             return single
+        _check_free(destination, overwrite)
         parts = work / "parti"
         parts.mkdir()
         if too_big:

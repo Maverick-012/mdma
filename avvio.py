@@ -20,6 +20,7 @@ PIP_OPTIONS = ["--quiet", "--disable-pip-version-check"]
 UPDATE_AFTER = 14 * 24 * 3600
 # Codice di uscita di mdma.check quando il motore OCR non c'è.
 NO_OCR = 3
+MISSING_LANGUAGE = 4
 REFUSED = "mdma-senza-tesseract.txt"
 
 
@@ -46,10 +47,23 @@ def _fingerprint(project):
     return hashlib.sha256(data + str(project).encode()).hexdigest()
 
 
+def register_sources(project):
+    """Windows, cartelle con accenti: Python 3.11 e 3.12 leggono male il percorso scritto da pip."""
+    source = project / "src"
+    site = project / ".venv" / "Lib" / "site-packages"
+    if os.name == "nt" and not str(source).isascii() and site.is_dir():
+        # «mbcs» è la codifica di Windows con cui quelle versioni leggono il file.
+        (site / "mdma_percorso.pth").write_text(str(source) + "\n", encoding="mbcs")
+
+
 def prepare(project):
     """Restituisce il Python dell'ambiente di MDMA, pronto all'uso."""
     environment = project / ".venv"
     python = venv_python(environment)
+    if python.exists() and run([python, "-c", ""]):
+        # Per esempio dopo aver aggiornato o rimosso Python.
+        print("L'ambiente di MDMA non funziona più: lo ricreo.")
+        shutil.rmtree(environment, ignore_errors=True)
     if not python.exists():
         print("Prima esecuzione: preparo MDMA. Servono la connessione e qualche minuto.")
         if run([sys.executable, "-m", "venv", environment]):
@@ -69,6 +83,7 @@ def prepare(project):
                 "Non riesco a installare i componenti. Controlla la connessione a internet "
                 "e riprova."
             )
+        register_sources(project)
         stamp.parent.mkdir(parents=True, exist_ok=True)
         stamp.write_text(fingerprint, encoding="utf-8")
     elif time.time() - stamp.stat().st_mtime > UPDATE_AFTER:
@@ -112,10 +127,13 @@ def offer_tesseract(project, status):
 def main(arguments):
     check_version(sys.version_info)
     project = Path(__file__).resolve().parent
+    # Il codice si trova anche se il percorso registrato da pip non funziona.
+    previous = os.environ.get("PYTHONPATH")
+    os.environ["PYTHONPATH"] = os.pathsep.join(filter(None, [str(project / "src"), previous]))
     python = prepare(project)
     status = run([python, "-m", "mdma.check"])
     if "--solo-prepara" in arguments:
-        return 0
+        return 0 if status in (0, NO_OCR, MISSING_LANGUAGE) else 1
     offer_tesseract(project, status)
     try:
         return run([python, "-m", "mdma.web.server"] + arguments)

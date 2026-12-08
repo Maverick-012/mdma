@@ -31,11 +31,14 @@ from mdma.core.scan import split_spread
 DPI = 200
 # Meno caratteri di così: la pagina è probabilmente un'immagine.
 MIN_TEXT = 20
+# Una pagina coperta da un'immagine, con poco testo: è una scansione con un timbro o una firma.
+OVERLAY_TEXT = 200
+FULL_PAGE = 0.8
 SAMPLES = 5
 NUMBERED_BOOK = 3
 NAMES = {"it": "italiano", "en": "inglese", "fr": "francese", "de": "tedesco"}
 # Cambiare quando cambia il modo di leggere le pagine: invalida quelle già salvate.
-READER_VERSION = 2
+READER_VERSION = 3
 
 
 class PdfConverter:
@@ -75,16 +78,32 @@ def _open(source: Source) -> pdfium.PdfDocument:
         raise _damaged(source) from error
 
 
+def _covered_by_image(page: pdfium.PdfPage) -> bool:
+    width, height = page.get_size()
+    for item in page.get_objects(filter=[pdfium_raw.FPDF_PAGEOBJ_IMAGE]):
+        left, bottom, right, top = item.get_bounds()
+        if (right - left) * (top - bottom) >= FULL_PAGE * width * height:
+            return True
+    return False
+
+
 def _needs_ocr(page: pdfium.PdfPage) -> bool:
     text = page.get_textpage().get_text_bounded()
     count = len("".join(text.split()))
     if count >= MIN_TEXT:
-        return False
+        return count < OVERLAY_TEXT and _covered_by_image(page)
     kinds = {item.type for item in page.get_objects()}
     # Immagine con poco testo, oppure testo disegnato come linee. Una pagina bianca no.
     return pdfium_raw.FPDF_PAGEOBJ_IMAGE in kinds or (
         not count and pdfium_raw.FPDF_PAGEOBJ_PATH in kinds
     )
+
+
+def _has_text(pdf: pdfium.PdfDocument, number: int) -> bool:
+    page = pdf[number]
+    found = bool(page.get_textpage().get_text_bounded().strip())
+    page.close()
+    return found
 
 
 def _render(pdf: pdfium.PdfDocument, number: int):
@@ -94,8 +113,10 @@ def _render(pdf: pdfium.PdfDocument, number: int):
     return image
 
 
-def _read_scan(engine, image, languages) -> list[list[dict]]:
-    return [engine.recognize(half, languages) for half in split_spread(image)]
+def _read_scan(engine, image, languages, fallback=()) -> list[list[dict]]:
+    parts = [engine.recognize(half, languages) for half in split_spread(image)]
+    # Se l'OCR non trova nulla, resta il poco testo che la pagina aveva già.
+    return parts if any(parts) or not fallback else [list(fallback)]
 
 
 class _Plan:
@@ -161,9 +182,13 @@ def _blocks(source: Source, pdf, pages: list[int], document: Document) -> Iterat
         plan = _Plan(source, pdf, pages, document)
         settings = f"{READER_VERSION}|{DPI}|{source.options.ocr}|{plan.languages}"
         cache = PageCache(source.path, settings)
-        yield from _read_pages(source, pdf, pages, plan, cache, document)
-        yield from _write_pages(source, pages, plan, cache, document)
-        cache.clear()
+        try:
+            yield from _read_pages(source, pdf, pages, plan, cache, document)
+            yield from _write_pages(source, pages, plan, cache, document)
+            # Si dimentica solo quando il .md è davvero salvato.
+            document.on_saved.append(cache.clear)
+        finally:
+            cache.close()
     except pdfium.PdfiumError as error:
         raise _damaged(source) from error
     finally:
@@ -201,7 +226,14 @@ def _read_pages(source, pdf, pages, plan, cache, document) -> Iterator[str]:
                     # Si disegna qui (pdfium non è thread-safe), l'OCR gira in parallelo.
                     # Mai più di `workers` immagini in memoria.
                     image = _render(pdf, number)
-                    future = executor.submit(_read_scan, plan.engine, image, plan.languages)
+                    existing = []
+                    if _has_text(pdf, number):
+                        page = plumber.pages[number]
+                        existing = page_elements(page)
+                        page.close()
+                    future = executor.submit(
+                        _read_scan, plan.engine, image, plan.languages, existing
+                    )
                     running[future] = number
                     finished = collect(everything=False)
                 else:
