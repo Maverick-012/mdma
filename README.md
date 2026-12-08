@@ -1,4 +1,6 @@
-# MDMA — da documento a Markdown
+# MDMA
+
+**MarkDown Made for Ai**
 
 MDMA trasforma documenti e video in file di testo **Markdown** (`.md`), ordinati e facili da
 leggere per un programma di intelligenza artificiale.
@@ -50,8 +52,12 @@ questo passo e farlo in seguito.
 
 ### 3. Scarica MDMA
 
-Nella pagina del progetto su GitHub premi il pulsante verde **Code**, poi **Download ZIP**.
-Estrai lo ZIP in una cartella a tua scelta, per esempio in Documenti.
+Vai all'[ultima versione](https://github.com/Maverick-012/mdma/releases/latest) e, in fondo
+alla pagina, scarica il file **MDMA-….zip** (non quello chiamato "Source code").
+
+**Estrai tutto lo ZIP** in una cartella a tua scelta, per esempio in Documenti. Su Windows:
+tasto destro sul file, poi **Estrai tutto**. Aprire i file direttamente dentro lo ZIP non
+funziona.
 
 > Il progetto per ora è privato: per vedere la pagina devi avere un account GitHub ed essere
 > stato invitato da chi lo gestisce.
@@ -129,7 +135,8 @@ Controlla sempre il risultato prima di fidarti di numeri, nomi o formule.
 
 ## Aggiornare
 
-Scarica di nuovo lo ZIP ed estrailo in una cartella nuova, poi avvia da lì (la prima volta si
+Scarica lo ZIP dell'[ultima versione](https://github.com/Maverick-012/mdma/releases/latest) ed
+estrailo in una cartella nuova, poi avvia da lì (la prima volta si
 prepara di nuovo). Chi usa git può fare `git pull`: lo script di avvio installa da solo ciò
 che è cambiato.
 
