@@ -6,6 +6,7 @@ sintassi recente: anche un Python vecchio deve arrivare a dire che va aggiornato
 
 import hashlib
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -17,6 +18,9 @@ STAMP = "mdma-installato.txt"
 PIP_OPTIONS = ["--quiet", "--disable-pip-version-check"]
 # YouTube cambia spesso: ogni tanto si aggiorna la libreria che lo legge.
 UPDATE_AFTER = 14 * 24 * 3600
+# Codice di uscita di mdma.check quando il motore OCR non c'è.
+NO_OCR = 3
+REFUSED = "mdma-senza-tesseract.txt"
 
 
 def run(arguments, **kwargs):
@@ -75,13 +79,44 @@ def prepare(project):
     return python
 
 
+def offer_tesseract(project, status):
+    """Su Windows, se Tesseract manca, propone di installarlo. Dopo un «no» non insiste."""
+    refused = project / ".venv" / REFUSED
+    if (
+        status != NO_OCR
+        or sys.platform != "win32"
+        or not shutil.which("winget")
+        or not sys.stdin.isatty()
+        or refused.exists()
+    ):
+        return
+    print(
+        "\nPosso installare Tesseract adesso. Si apre la sua finestra: nella schermata dei\n"
+        'componenti apri "Additional language data" e spunta Italian, French e German.'
+    )
+    try:
+        answer = input("Vuoi installarlo ora? [s/N] ")
+    except (EOFError, KeyboardInterrupt):
+        return
+    if answer.strip().lower() not in ("s", "si", "sì"):
+        refused.write_text("", encoding="utf-8")
+        print("Va bene, non te lo chiedo più. Le istruzioni sono nel file README.md.")
+        return
+    command = ["winget", "install", "-i", "UB-Mannheim.TesseractOCR", "--source", "winget"]
+    if run(command):
+        print("Installazione non riuscita o annullata. MDMA parte comunque.")
+        return
+    run([venv_python(project / ".venv"), "-m", "mdma.check"])
+
+
 def main(arguments):
     check_version(sys.version_info)
     project = Path(__file__).resolve().parent
     python = prepare(project)
-    run([python, "-m", "mdma.check"])
+    status = run([python, "-m", "mdma.check"])
     if "--solo-prepara" in arguments:
         return 0
+    offer_tesseract(project, status)
     try:
         return run([python, "-m", "mdma.web.server"] + arguments)
     except KeyboardInterrupt:

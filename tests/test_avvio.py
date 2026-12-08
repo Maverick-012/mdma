@@ -146,3 +146,76 @@ def test_licenza_e_readme():
         assert expected in readme
     for image in ("docs/immagini/pagina.png", "docs/immagini/risultato.png"):
         assert image in readme and (ROOT / image).is_file()
+
+
+@pytest.fixture
+def windows(monkeypatch, project, commands):
+    """Un Windows interattivo con winget e senza Tesseract; `answer` è la risposta data."""
+    (project / ".venv").mkdir()
+    questions = []
+
+    def configure(answer="s", platform="win32", winget="winget", interactive=True):
+        monkeypatch.setattr(avvio.sys, "platform", platform)
+        monkeypatch.setattr(avvio.shutil, "which", lambda name: winget)
+        monkeypatch.setattr(avvio.sys, "stdin", type("T", (), {"isatty": lambda s: interactive})())
+        monkeypatch.setattr("builtins.input", lambda text: questions.append(text) or answer)
+        return questions
+
+    return configure
+
+
+def installed_tesseract(commands):
+    return [c for c in commands if c[0] == "winget" and "UB-Mannheim.TesseractOCR" in c]
+
+
+@pytest.mark.parametrize("answer", ["s", "S", " si ", "sì"])
+def test_se_accetta_installa_tesseract(project, commands, windows, answer):
+    questions = windows(answer)
+
+    avvio.offer_tesseract(project, avvio.NO_OCR)
+
+    assert "Vuoi installarlo ora?" in questions[0]
+    (command,) = installed_tesseract(commands)
+    assert command[1:3] == ["install", "-i"] and command[-2:] == ["--source", "winget"]
+    # Dopo l'installazione ricontrolla.
+    assert commands[-1][1:] == ["-m", "mdma.check"]
+
+
+@pytest.mark.parametrize("answer", ["n", "", "boh"])
+def test_se_rifiuta_non_lo_richiede_piu(project, commands, windows, answer):
+    questions = windows(answer)
+
+    avvio.offer_tesseract(project, avvio.NO_OCR)
+    avvio.offer_tesseract(project, avvio.NO_OCR)
+
+    assert installed_tesseract(commands) == []
+    assert len(questions) == 1
+
+
+@pytest.mark.parametrize(
+    ("status", "options"),
+    [
+        (0, {}),
+        (4, {}),
+        (3, {"platform": "linux"}),
+        (3, {"winget": None}),
+        (3, {"interactive": False}),
+    ],
+)
+def test_quando_non_chiede_nulla(project, commands, windows, status, options):
+    questions = windows(**options)
+
+    avvio.offer_tesseract(project, status)
+
+    assert questions == [] and installed_tesseract(commands) == []
+
+
+@pytest.mark.parametrize(
+    ("available", "languages", "code"),
+    [(False, set(), 3), (True, {"en"}, 4), (True, {"it", "en", "fr", "de"}, 0)],
+)
+def test_il_controllo_dice_cosa_manca(monkeypatch, available, languages, code):
+    monkeypatch.setattr(TesseractEngine, "is_available", lambda self: available)
+    monkeypatch.setattr(TesseractEngine, "languages", lambda self: languages)
+
+    assert check.ocr_status() == code

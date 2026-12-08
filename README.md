@@ -31,7 +31,11 @@ Si fa una volta sola. Servono tre cose: Python, Tesseract (solo per le scansioni
 Se i tuoi PDF contengono testo vero (lo riesci a selezionare con il mouse), puoi saltare
 questo passo e farlo in seguito.
 
-- **Windows:** apri il menu Start, scrivi `powershell`, premi Invio e incolla:
+- **Windows:** il modo più semplice è lasciar fare a MDMA. Se al primo avvio Tesseract manca,
+  ti chiede **"Vuoi installarlo ora?"**: rispondi `s` e Invio.
+
+  Se hai risposto di no, o la domanda non compare, apri il menu Start, scrivi `powershell`,
+  premi Invio e incolla:
 
   ```
   winget install -i UB-Mannheim.TesseractOCR --source winget

@@ -8,6 +8,14 @@ from mdma.core.options import LANGUAGES
 NAMES = {"it": "italiano", "en": "inglese", "fr": "francese", "de": "tedesco"}
 
 
+def ocr_status() -> int:
+    """Codice di uscita per lo script di avvio: 0 tutto bene, 3 manca il motore, 4 una lingua."""
+    engine = default_engine()
+    if not engine.is_available():
+        return 3
+    return 0 if set(LANGUAGES) <= engine.languages() else 4
+
+
 def ocr_report() -> str:
     engine = default_engine()
     if not engine.is_available():
@@ -30,3 +38,4 @@ def ocr_report() -> str:
 if __name__ == "__main__":
     sys.stdout.reconfigure(errors="replace")
     print(ocr_report())
+    sys.exit(ocr_status())
