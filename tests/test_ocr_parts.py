@@ -138,9 +138,14 @@ needs_tesseract = pytest.mark.skipif(
 def test_tesseract_legge_le_quattro_lingue(language):
     lines = TesseractEngine().recognize(book_page(LIBRI[language], 2), (language,))
 
-    text = " ".join(item["t"] for item in lines)
+    # Lettere e accenti devono essere esatti. Gli spazi no: a seconda del sistema Tesseract
+    # a volte ne perde uno (su Mac legge «Aclosed»).
+    def compact(value):
+        return "".join(value.split()).replace("'", "’")
+
+    text = compact(" ".join(item["t"] for item in lines))
     for expected in LIBRI[language]["pagine"][1]:
-        assert expected.replace("'", "’") in text.replace("'", "’")
+        assert compact(expected) in text
 
 
 def test_tesseract_assente(monkeypatch):
