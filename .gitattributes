@@ -4,3 +4,9 @@
 *.pptx binary
 *.xlsx binary
 *.epub binary
+
+# Gli script devono avere le fine riga del sistema che li esegue, anche nello ZIP.
+*.bat text eol=crlf
+*.sh text eol=lf
+*.command text eol=lf
+*.png binary

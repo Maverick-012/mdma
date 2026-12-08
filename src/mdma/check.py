@@ -1,0 +1,32 @@
+"""Controllo di ciò che serve oltre a Python: lo mostra lo script di avvio."""
+
+import sys
+
+from mdma.core.ocr import default_engine
+from mdma.core.options import LANGUAGES
+
+NAMES = {"it": "italiano", "en": "inglese", "fr": "francese", "de": "tedesco"}
+
+
+def ocr_report() -> str:
+    engine = default_engine()
+    if not engine.is_available():
+        return (
+            f"Attenzione: {engine.name} non è installato. Tutto funziona, tranne la lettura "
+            f"dei PDF scansionati.\n{engine.install_help()}"
+        )
+    installed = engine.languages()
+    missing = [NAMES[code] for code in LANGUAGES if code not in installed]
+    if missing:
+        return (
+            f"Attenzione: a {engine.name} mancano le lingue: {', '.join(missing)}.\n"
+            f"{engine.install_help()}"
+        )
+    return (
+        f"Lettura delle scansioni: {engine.name} pronto in italiano, inglese, francese e tedesco."
+    )
+
+
+if __name__ == "__main__":
+    sys.stdout.reconfigure(errors="replace")
+    print(ocr_report())
