@@ -7,13 +7,13 @@ con un segnaposto. A conversione finita `publish` le sposta accanto al .md e sis
 import hashlib
 import io
 import os
+import secrets
 import shutil
 from pathlib import Path
 from urllib.parse import quote
 
 from PIL import Image
 
-PLACEHOLDER = "mdma-img:"
 MIN_SIDE = 40
 """Sotto questa misura (in pixel) è quasi sempre un'icona o una linea decorativa."""
 EXTENSIONS = {"PNG": "png", "JPEG": "jpg", "GIF": "gif", "WEBP": "webp"}
@@ -23,6 +23,8 @@ class AssetStore:
     def __init__(self, folder: Path, text=None) -> None:
         self.folder = folder
         self.text = text
+        # Casuale a ogni conversione: nessun testo del documento può coincidere per caso.
+        self.marker = f"mdma-img-{secrets.token_hex(8)}:"
         """Chi legge il testo dentro le immagini (`ImageText`), o `None`."""
         self.count = 0
         self._seen: set[str] = set()
@@ -46,9 +48,8 @@ class AssetStore:
         (self.folder / name).write_bytes(data)
         return name
 
-    @staticmethod
-    def link(name: str) -> str:
-        return PLACEHOLDER + name
+    def link(self, name: str) -> str:
+        return self.marker + name
 
     def text_block(self, name: str) -> str:
         """Il testo scritto nell'immagine, già in Markdown («» se non c'è o non si legge)."""
@@ -98,20 +99,20 @@ def publish(store: AssetStore, target: Path, overwrite: bool, warnings: list[str
             )
         prefix, files = quote(folder.name) + "/", [target]
     for path in files:
-        _replace_links(path, prefix)
+        _replace_links(path, store.marker, prefix)
     if folder.exists() and overwrite:
         shutil.rmtree(folder)
     shutil.move(store.folder, folder)
 
 
-def _replace_links(path: Path, prefix: str) -> None:
+def _replace_links(path: Path, marker: str, prefix: str) -> None:
     temporary = path.with_name(path.name + ".tmp")
     try:
         with (
             open(path, encoding="utf-8") as source,
             open(temporary, "w", encoding="utf-8", newline="\n") as output,
         ):
-            output.writelines(line.replace(PLACEHOLDER, prefix) for line in source)
+            output.writelines(line.replace(marker, prefix) for line in source)
         os.replace(temporary, path)
     finally:
         temporary.unlink(missing_ok=True)

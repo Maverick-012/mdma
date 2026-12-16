@@ -13,7 +13,6 @@ from xml.etree import ElementTree
 
 from bs4 import BeautifulSoup
 
-from mdma.core.assets import PLACEHOLDER
 from mdma.core.converters.html import to_markdown
 from mdma.core.converters.office import empty
 from mdma.core.detect import Source
@@ -209,7 +208,7 @@ def _chapter(data: bytes, entries: list[Entry], has_toc: bool, archive=None, pat
     has_content = (
         body.get_text(strip=True)
         or body.find("img", alt=True)
-        or body.find("img", src=lambda value: value and value.startswith(PLACEHOLDER))
+        or (store and body.find("img", src=lambda value: value and value.startswith(store.marker)))
     )
     if has_toc and has_content:
         _apply_chapters(soup, body, entries)

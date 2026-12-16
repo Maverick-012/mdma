@@ -196,3 +196,32 @@ def test_la_cartella_temporanea_sta_dentro_quella_di_output(tmp_path):
     out, _ = run(tmp_path, converter=converter)
 
     assert converter.stores[0].folder.parent == out
+
+
+def test_il_segnaposto_cambia_a_ogni_archivio(tmp_path):
+    first, second = tmp_path / "a", tmp_path / "b"
+    first.mkdir()
+    second.mkdir()
+
+    one, two = AssetStore(first).link("img-001.png"), AssetStore(second).link("img-001.png")
+
+    assert one != two
+    assert one.endswith("img-001.png")
+    assert not one.startswith("mdma-img:")
+
+
+def test_un_testo_che_contiene_il_vecchio_segnaposto_resta_intatto(tmp_path):
+    class Literal(FakeConverter):
+        def convert(self, source):
+            document = super().convert(source)
+            document.blocks = [
+                "Scrivi ![x](mdma-img:img-001.png) nel testo.\n\n",
+                *document.blocks,
+            ]
+            return document
+
+    out, result = run(tmp_path, converter=Literal())
+
+    text = result.read_text(encoding="utf-8")
+    assert "Scrivi ![x](mdma-img:img-001.png) nel testo." in text
+    assert "![foto](doc_immagini/img-001.png)" in text
