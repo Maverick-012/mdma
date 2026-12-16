@@ -9,6 +9,7 @@ from fixtures.genera import TESTI
 from fixtures.genera_epub import page, write_epub
 from fixtures.genera_pdf import LIBRI
 from PIL import Image
+from pptx.enum.shapes import PP_PLACEHOLDER
 from pptx.util import Inches
 from test_office import LANGUAGES
 
@@ -242,3 +243,25 @@ def test_l_aiuto_della_riga_di_comando_parla_delle_immagini(capsys):
     cli.main(["--help"])
 
     assert "--senza-immagini" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_immagine_in_un_segnaposto_di_powerpoint(tmp_path, language):
+    t = TESTI[language]
+    presentation = pptx.Presentation()
+    slide = presentation.slides.add_slide(presentation.slide_layouts[8])
+    slide.shapes.title.text = t["sezione"]
+    placeholder = next(
+        shape
+        for shape in slide.placeholders
+        if shape.placeholder_format.type == PP_PLACEHOLDER.PICTURE
+    )
+    picture = placeholder.insert_picture(str(png_file(tmp_path / "a.png")))
+    picture._element.nvPicPr.cNvPr.set("descr", t["titolo"])
+    source = tmp_path / "deck.pptx"
+    presentation.save(source)
+
+    out, body = convert(source, tmp_path)
+
+    assert body == f"## Slide 1: {t['sezione']}\n\n![{t['titolo']}](deck_immagini/img-001.png)\n"
+    assert Image.open(out / "deck_immagini" / "img-001.png").size == (120, 90)

@@ -129,7 +129,8 @@ manca. Se premi **Annulla** e poi **Riprova**, MDMA riprende dalle pagine già l
   non li contiene (succede con alcuni file generati da programmi), MDMA lo segnala con un avviso:
   aprilo con Excel e salvalo di nuovo.
 - Le **immagini** di Word, PowerPoint, ePub e PDF vengono salvate in una cartella accanto al
-  file `.md` (per esempio `rapporto_immagini`), con un collegamento nel testo. Se contengono
+  file `.md` (per esempio `rapporto_immagini`, oppure `rapporto_immagini-2` se esiste già una
+  cartella con quel nome: non la tocca), con un collegamento nel testo. Se contengono
   scritte, MDMA le legge e le riporta sotto l'immagine, come citazione. Per questo serve
   Tesseract: se manca, le immagini si salvano lo stesso e ricevi un avviso. Nella pagina web
   il risultato si scarica in un file ZIP che contiene il `.md` e la cartella delle immagini.

@@ -67,10 +67,21 @@ def images_folder(target: Path) -> Path:
     return target.with_name(f"{target.stem}_immagini")
 
 
-def publish(store: AssetStore, target: Path, overwrite: bool) -> None:
+def _free_folder(wanted: Path) -> Path:
+    """`wanted`, o la prima variante libera (`nome_immagini-2`, `-3`...)."""
+    number = 2
+    folder = wanted
+    while folder.exists():
+        folder = wanted.with_name(f"{wanted.name}-{number}")
+        number += 1
+    return folder
+
+
+def publish(store: AssetStore, target: Path, overwrite: bool, warnings: list[str]) -> None:
     """Sposta le immagini accanto al risultato e scrive i collegamenti definitivi.
 
     `target` è il .md, oppure la cartella dei capitoli (le immagini vanno al suo interno).
+    Una cartella già esistente non si tocca, salvo con `overwrite`: si usa un altro nome.
     """
     if not store.count:
         return
@@ -78,6 +89,13 @@ def publish(store: AssetStore, target: Path, overwrite: bool) -> None:
         folder, prefix, files = target / "immagini", "immagini/", sorted(target.glob("*.md"))
     else:
         folder = images_folder(target)
+        if folder.exists() and not overwrite:
+            wanted = folder
+            folder = _free_folder(wanted)
+            warnings.append(
+                f"La cartella «{wanted.name}» esiste già e non l'ho toccata: "
+                f"ho salvato le immagini in «{folder.name}»."
+            )
         prefix, files = quote(folder.name) + "/", [target]
     for path in files:
         _replace_links(path, prefix)

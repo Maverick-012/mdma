@@ -5,6 +5,7 @@ from collections.abc import Iterator
 import pptx
 from pptx.enum.shapes import MSO_SHAPE_TYPE, PP_PLACEHOLDER
 from pptx.oxml.ns import qn
+from pptx.shapes.placeholder import PlaceholderPicture
 from pptx.text.text import _Run
 
 from mdma.core import markdown
@@ -80,7 +81,9 @@ def _shape(shape, number, warnings, store) -> str:
         return markdown.table(rows[0], rows[1:])
     descriptions = shape._element.xpath("./*/p:cNvPr/@descr")
     description = " ".join(descriptions[0].split()) if descriptions else ""
-    if store is not None and shape.shape_type == MSO_SHAPE_TYPE.PICTURE:
+    # Un'immagine messa in un segnaposto del modello ha un tipo suo, ma è sempre un'immagine.
+    is_picture = shape.shape_type == MSO_SHAPE_TYPE.PICTURE or isinstance(shape, PlaceholderPicture)
+    if store is not None and is_picture:
         if name := store.add(shape.image.blob):
             label = description.replace("[", "(").replace("]", ")") or "Immagine"
             return f"![{label}]({store.link(name)})\n\n{store.text_block(name)}"

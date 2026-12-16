@@ -26,8 +26,9 @@ class FakeConverter:
 
     extensions = (".fake",)
 
-    def __init__(self, chapters=2, fail=False):
+    def __init__(self, chapters=2, fail=False, images=True):
         self.chapters = chapters
+        self.images = images
         self.fail = fail
         self.stores = []
 
@@ -41,7 +42,7 @@ class FakeConverter:
             store.add(RED)
             raise RuntimeError("rotto")
         blocks = ["# Uno\n\n"]
-        if store is not None:
+        if store is not None and self.images:
             blocks.append(f"![foto]({store.link(store.add(RED))})\n\n")
         for number in range(1, self.chapters):
             blocks.append(f"# Capitolo {number + 1}\n\ntesto\n\n")
@@ -117,13 +118,42 @@ def test_la_cartella_temporanea_sparisce_anche_con_un_errore(tmp_path):
     assert not converter.stores[0].folder.exists()
 
 
-def test_cartella_immagini_esistente_non_si_sovrascrive(tmp_path):
-    (tmp_path / "out" / "doc_immagini").mkdir(parents=True)
+def test_cartella_immagini_esistente_non_si_tocca_e_se_ne_usa_un_altra(tmp_path):
+    old = tmp_path / "out" / "doc_immagini"
+    old.mkdir(parents=True)
+    (old / "mio.png").write_bytes(b"importante")
+    warnings = []
 
-    with pytest.raises(DestinationExistsError, match="doc_immagini"):
+    out, result = run(tmp_path, on_warning=warnings.append)
+
+    assert [p.name for p in old.iterdir()] == ["mio.png"]
+    assert (old / "mio.png").read_bytes() == b"importante"
+    assert (out / "doc_immagini-2" / "img-001.png").read_bytes() == RED
+    assert "![foto](doc_immagini-2/img-001.png)" in result.read_text(encoding="utf-8")
+    assert len(warnings) == 1 and "doc_immagini" in warnings[0] and "doc_immagini-2" in warnings[0]
+
+
+def test_cartella_immagini_esistente_non_blocca_un_documento_senza_immagini(tmp_path):
+    old = tmp_path / "out" / "doc_immagini"
+    old.mkdir(parents=True)
+    (old / "mio.png").write_bytes(b"importante")
+    warnings = []
+
+    out, result = run(tmp_path, converter=FakeConverter(images=False), on_warning=warnings.append)
+
+    assert result == out / "doc.md"
+    assert [p.name for p in old.iterdir()] == ["mio.png"]
+    assert warnings == []
+
+
+def test_il_md_esistente_resta_protetto(tmp_path):
+    (tmp_path / "out").mkdir()
+    (tmp_path / "out" / "doc.md").write_text("già qui", encoding="utf-8")
+
+    with pytest.raises(DestinationExistsError, match="doc.md"):
         run(tmp_path)
 
-    assert not (tmp_path / "out" / "doc.md").exists()
+    assert not (tmp_path / "out" / "doc_immagini").exists()
 
 
 def test_con_sovrascrivi_la_cartella_immagini_viene_sostituita(tmp_path):

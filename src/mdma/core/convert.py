@@ -7,7 +7,7 @@ import tempfile
 from collections.abc import Callable
 from pathlib import Path
 
-from mdma.core.assets import AssetStore, images_folder, publish
+from mdma.core.assets import AssetStore, publish
 from mdma.core.converters.youtube import link_problem, looks_like_link, video_url
 from mdma.core.detect import Source, inspect_source
 from mdma.core.errors import DestinationExistsError, OutputError, UnsupportedFormatError
@@ -53,8 +53,6 @@ def convert_file(
         if split:
             # Se non ci sarà niente da dividere si scriverà il file unico: va controllato ora.
             _check_free(folder / f"{source.path.stem}.md", overwrite)
-        if source.options.images:
-            _check_free(images_folder(folder / f"{source.path.stem}.md"), overwrite)
 
     store = None
     try:
@@ -83,7 +81,7 @@ def convert_file(
         else:
             write_markdown(document, destination, on_progress=on_progress, overwrite=overwrite)
             if store:
-                publish(store, destination, overwrite)
+                publish(store, destination, overwrite, document.warnings)
     except OSError as error:
         raise OutputError(
             f"Non riesco a scrivere «{destination}»: controlla la cartella e i permessi. "
@@ -136,7 +134,7 @@ def _write_split(
             _check_free(single, overwrite)
             os.replace(whole, single)
             if store:
-                publish(store, single, overwrite)
+                publish(store, single, overwrite, document.warnings)
             return single
         _check_free(destination, overwrite)
         parts = work / "parti"
@@ -146,7 +144,7 @@ def _write_split(
         else:
             split_chapters(whole, parts)
         if store:
-            publish(store, parts, overwrite)
+            publish(store, parts, overwrite, document.warnings)
         replace_folder(parts, destination)
         return destination
     finally:
