@@ -8,6 +8,7 @@ from pptx.oxml.ns import qn
 from pptx.text.text import _Run
 
 from mdma.core import markdown
+from mdma.core.converters.charts import parse_chart, to_markdown
 from mdma.core.converters.office import empty, reading
 from mdma.core.detect import Source
 from mdma.core.document import Document
@@ -38,18 +39,18 @@ class PptxConverter:
 def _slides(source, presentation, document: Document) -> Iterator[str]:
     with reading(source):
         for number, slide in enumerate(presentation.slides, start=1):
-            text = _slide(number, slide)
+            text = _slide(number, slide, document.warnings)
             document.done = number
             yield text
 
 
-def _slide(number, slide) -> str:
+def _slide(number, slide, warnings) -> str:
     title = slide.shapes.title
     heading = " ".join(title.text_frame.text.split()) if title is not None else ""
     parts = [f"## Slide {number}: {heading}\n\n" if heading else f"## Slide {number}\n\n"]
     for shape in _in_reading_order(slide.shapes):
         if title is None or shape.shape_id != title.shape_id:
-            parts.append(_shape(shape))
+            parts.append(_shape(shape, number, warnings))
     if slide.has_notes_slide:
         notes = slide.notes_slide.notes_text_frame
         text = notes.text.strip() if notes is not None else ""
@@ -64,9 +65,11 @@ def _in_reading_order(shapes):
     return sorted(shapes, key=lambda shape: (shape.top or 0, shape.left or 0))
 
 
-def _shape(shape) -> str:
+def _shape(shape, number, warnings) -> str:
     if shape.shape_type == MSO_SHAPE_TYPE.GROUP:
-        return "".join(_shape(inner) for inner in _in_reading_order(shape.shapes))
+        return "".join(_shape(inner, number, warnings) for inner in _in_reading_order(shape.shapes))
+    if shape.has_chart:
+        return _chart(shape.chart, number, warnings)
     if shape.has_text_frame:
         return _text(shape)
     if shape.has_table:
@@ -77,6 +80,17 @@ def _shape(shape) -> str:
     descriptions = shape._element.xpath("./*/p:cNvPr/@descr")
     description = " ".join(descriptions[0].split()) if descriptions else ""
     return f"[Immagine: {description}]\n\n" if description else ""
+
+
+def _chart(chart, number, warnings) -> str:
+    parsed = parse_chart(chart.part.blob)
+    text = to_markdown(parsed)
+    if not text:
+        warnings.append(
+            f"Slide {number}: il grafico «{parsed.title}» non ha valori che io possa leggere, "
+            "quindi non l'ho convertito."
+        )
+    return text
 
 
 def _text(shape) -> str:

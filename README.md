@@ -124,6 +124,9 @@ manca. Se premi **Annulla** e poi **Riprova**, MDMA riprende dalle pagine già l
 ### Cosa aspettarsi
 
 - Nelle scansioni, **figure, grafici e formule** possono produrre righe senza senso.
+- I **grafici** di Excel, PowerPoint e Word diventano una tabella con i loro valori. Se il file
+  non li contiene (succede con alcuni file generati da programmi), MDMA lo segnala con un avviso:
+  aprilo con Excel e salvalo di nuovo.
 - Una scansione storta o sbiadita dà un risultato peggiore.
 - I PDF protetti da password e gli ePub con protezione DRM non si possono convertire.
 - Per YouTube servono i sottotitoli del video. Quelli automatici contengono errori, e le
