@@ -1,11 +1,13 @@
 """Il flusso completo di conversione, usato sia dalla CLI sia dal web."""
 
+import dataclasses
 import os
 import shutil
 import tempfile
 from collections.abc import Callable
 from pathlib import Path
 
+from mdma.core.assets import AssetStore, images_folder, publish
 from mdma.core.converters.youtube import link_problem, looks_like_link, video_url
 from mdma.core.detect import Source, inspect_source
 from mdma.core.errors import DestinationExistsError, OutputError, UnsupportedFormatError
@@ -50,9 +52,15 @@ def convert_file(
         if split:
             # Se non ci sarà niente da dividere si scriverà il file unico: va controllato ora.
             _check_free(folder / f"{source.path.stem}.md", overwrite)
+        if source.options.images:
+            _check_free(images_folder(folder / f"{source.path.stem}.md"), overwrite)
 
+    store = None
     try:
         folder.mkdir(parents=True, exist_ok=True)
+        if source.options.images:
+            store = AssetStore(Path(tempfile.mkdtemp(prefix="mdma-immagini-")))
+            source = dataclasses.replace(source, assets=store)
         document = converter.convert(source)
         options = source.options
         if (options.pages or options.ocr != "auto") and not getattr(
@@ -68,15 +76,20 @@ def convert_file(
             _check_free(destination, overwrite)
         if split:
             destination = _write_split(
-                document, destination, overwrite, on_progress, source.options
+                document, destination, overwrite, on_progress, source.options, store
             )
         else:
             write_markdown(document, destination, on_progress=on_progress, overwrite=overwrite)
+            if store:
+                publish(store, destination, overwrite)
     except OSError as error:
         raise OutputError(
             f"Non riesco a scrivere «{destination}»: controlla la cartella e i permessi. "
             f"Dettaglio tecnico: {type(error).__name__}: {error}"
         ) from error
+    finally:
+        if store:
+            shutil.rmtree(store.folder, ignore_errors=True)
     for action in document.on_saved:
         action()
     if on_warning:
@@ -99,7 +112,9 @@ def _check_free(destination: Path, overwrite: bool) -> None:
         raise DestinationExistsError(f"«{destination}» esiste già: non lo sovrascrivo.")
 
 
-def _write_split(document, destination: Path, overwrite: bool, on_progress, options) -> Path:
+def _write_split(
+    document, destination: Path, overwrite: bool, on_progress, options, store=None
+) -> Path:
     """Divide in capitoli, in blocchi di token, o in entrambi. Se non serve, un file solo."""
     work = Path(tempfile.mkdtemp(dir=destination.parent, suffix=".tmp"))
     try:
@@ -116,6 +131,8 @@ def _write_split(document, destination: Path, overwrite: bool, on_progress, opti
             single = destination.with_name(f"{destination.name}.md")
             _check_free(single, overwrite)
             os.replace(whole, single)
+            if store:
+                publish(store, single, overwrite)
             return single
         _check_free(destination, overwrite)
         parts = work / "parti"
@@ -124,6 +141,8 @@ def _write_split(document, destination: Path, overwrite: bool, on_progress, opti
             split_tokens(whole, parts, chapters, limit)
         else:
             split_chapters(whole, parts)
+        if store:
+            publish(store, parts, overwrite)
         replace_folder(parts, destination)
         return destination
     finally:

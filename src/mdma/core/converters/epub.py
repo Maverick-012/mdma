@@ -13,6 +13,7 @@ from xml.etree import ElementTree
 
 from bs4 import BeautifulSoup
 
+from mdma.core.assets import PLACEHOLDER
 from mdma.core.converters.html import to_markdown
 from mdma.core.converters.office import empty
 from mdma.core.detect import Source
@@ -186,12 +187,30 @@ def _apply_chapters(soup: BeautifulSoup, body, entries: list[Entry]) -> None:
             other.name = "h2"
 
 
-def _chapter(data: bytes, entries: list[Entry], has_toc: bool) -> str:
+def _extract_images(body, archive: zipfile.ZipFile, path: str, store) -> None:
+    """Salva le immagini del capitolo e le rimanda al segnaposto dei collegamenti."""
+    for image in body.find_all("img"):
+        source = image.get("src", "")
+        name = None
+        if store is not None and source and not source.startswith(("data:", "http:", "https:")):
+            try:
+                name = store.add(archive.read(_join(path, source)[0]))
+            except KeyError:  # il libro rimanda a un file che non contiene
+                name = None
+        image["src"] = store.link(name) if name else ""
+
+
+def _chapter(data: bytes, entries: list[Entry], has_toc: bool, archive=None, path="", store=None):
     soup = BeautifulSoup(data, "html.parser")
     body = soup.body or soup
     for unwanted in body.find_all(["script", "style", "nav"]):
         unwanted.decompose()
-    has_content = body.get_text(strip=True) or body.find("img", alt=True)
+    _extract_images(body, archive, path, store)
+    has_content = (
+        body.get_text(strip=True)
+        or body.find("img", alt=True)
+        or body.find("img", src=lambda value: value and value.startswith(PLACEHOLDER))
+    )
     if has_toc and has_content:
         _apply_chapters(soup, body, entries)
     return to_markdown(body.decode_contents()) if has_content else ""
@@ -210,7 +229,8 @@ def _blocks(source: Source, book: Book, document: Document) -> Iterator[str]:
         with zipfile.ZipFile(source.path) as archive:
             for number, path in enumerate(book.spine, start=1):
                 entries = [entry for entry in top if entry.path == path]
-                text = _chapter(archive.read(path), entries, bool(top))
+                data = archive.read(path)
+                text = _chapter(data, entries, bool(top), archive, path, source.assets)
                 document.done = number
                 if text and len(samples) < 20:
                     samples.append(text[:4000])

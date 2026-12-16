@@ -23,6 +23,8 @@ class Options:
     """Divide l'output in blocchi di al massimo tanti token (stimati)."""
     workers: int | None = None
     """Pagine lette insieme dall'OCR. `None`: in base al computer."""
+    images: bool = True
+    """Estrae le immagini dei documenti in una cartella accanto al .md."""
 
 
 def parse_languages(text: str | None) -> tuple[str, ...]:

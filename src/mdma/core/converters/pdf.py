@@ -5,6 +5,7 @@ memoria non cresce con il libro e un'interruzione non fa perdere il lavoro). La 
 rimuove le testate ripetute e scrive il Markdown.
 """
 
+import io
 import math
 import os
 import re
@@ -189,7 +190,7 @@ def _blocks(source: Source, pdf, pages: list[int], document: Document) -> Iterat
         cache = PageCache(source.path, settings)
         try:
             yield from _read_pages(source, pdf, pages, plan, cache, document)
-            yield from _write_pages(source, pages, plan, cache, document)
+            yield from _write_pages(source, pdf, pages, plan, cache, document)
             # Si dimentica solo quando il .md è davvero salvato.
             document.on_saved.append(cache.clear)
         finally:
@@ -264,7 +265,7 @@ def _parts(cache: PageCache, pages: list[int]) -> Iterator[list[dict]]:
         yield from cache.load(number)["parts"]
 
 
-def _write_pages(source, pages, plan, cache, document) -> Iterator[str]:
+def _write_pages(source, pdf, pages, plan, cache, document) -> Iterator[str]:
     clean = find_running_lines(_parts(cache, pages))
     sizes: Counter = Counter()
     heights: Counter = Counter()
@@ -289,17 +290,43 @@ def _write_pages(source, pages, plan, cache, document) -> Iterator[str]:
     document.language = (chosen[0] if len(chosen) == 1 else None) or detect_language(samples)
 
     written = False
-    for part in _parts(cache, pages):
-        items = clean(part)
-        if any("h" in item for item in items):
-            # In un libro con titoli numerati, l'altezza delle lettere fa solo danni.
-            items = mark_headings(items, body_height, use_size=numbered < NUMBERED_BOOK)
-        text = _markdown(items, body_size, document.language, vocabulary)
-        if text:
+    for number in pages:
+        for part in cache.load(number)["parts"]:
+            items = clean(part)
+            if any("h" in item for item in items):
+                # In un libro con titoli numerati, l'altezza delle lettere fa solo danni.
+                items = mark_headings(items, body_height, use_size=numbered < NUMBERED_BOOK)
+            text = _markdown(items, body_size, document.language, vocabulary)
+            if text:
+                written = True
+                yield text
+        for link in _images(pdf, number, source.assets):
             written = True
-            yield text
+            yield link
     if not written:
         raise EmptyFileError(f"«{source.path.name}» è vuoto: non ho trovato testo da convertire.")
+
+
+def _images(pdf, number: int, store) -> Iterator[str]:
+    """Le immagini incorporate nella pagina, da scrivere dopo il suo testo."""
+    if store is None:
+        return
+    page = pdf[number]
+    try:
+        width, height = page.get_size()
+        for item in page.get_objects(filter=[pdfium_raw.FPDF_PAGEOBJ_IMAGE]):
+            left, bottom, right, top = item.get_bounds()
+            if (right - left) * (top - bottom) >= FULL_PAGE * width * height:
+                continue  # è la pagina stessa (una scansione): la legge l'OCR
+            try:
+                buffer = io.BytesIO()
+                item.get_bitmap(render=True).to_pil().save(buffer, "PNG")
+            except Exception:  # immagini con codifiche che pdfium non sa leggere
+                continue
+            if name := store.add(buffer.getvalue()):
+                yield f"![Immagine]({store.link(name)})\n\n"
+    finally:
+        page.close()
 
 
 def _weighted_median(values: Counter) -> float:

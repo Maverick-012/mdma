@@ -2,6 +2,8 @@
 
 from markdownify import MarkdownConverter
 
+from mdma.core.assets import PLACEHOLDER
+
 
 class _Markdown(MarkdownConverter):
     def convert_a(self, el, text, parent_tags):
@@ -20,6 +22,11 @@ class _Markdown(MarkdownConverter):
 
     def convert_img(self, el, text, parent_tags):
         description = " ".join(el.get("alt", "").split())
+        source = el.get("src", "")
+        if source.startswith(PLACEHOLDER):
+            # Le parentesi quadre chiuderebbero il testo del collegamento prima del tempo.
+            label = description.replace("[", "(").replace("]", ")") or "Immagine"
+            return f"![{label}]({source})"
         return f"[Immagine: {description}]" if description else ""
 
 

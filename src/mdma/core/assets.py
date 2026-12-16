@@ -1,0 +1,86 @@
+"""Le immagini estratte dai documenti.
+
+I convertitori le raccolgono in una cartella temporanea e scrivono nel testo un collegamento
+con un segnaposto. A conversione finita `publish` le sposta accanto al .md e sistema i link.
+"""
+
+import hashlib
+import io
+import os
+import shutil
+from pathlib import Path
+from urllib.parse import quote
+
+from PIL import Image
+
+PLACEHOLDER = "mdma-img:"
+MIN_SIDE = 40
+"""Sotto questa misura (in pixel) è quasi sempre un'icona o una linea decorativa."""
+EXTENSIONS = {"PNG": "png", "JPEG": "jpg", "GIF": "gif", "WEBP": "webp"}
+
+
+class AssetStore:
+    def __init__(self, folder: Path) -> None:
+        self.folder = folder
+        self.count = 0
+        self._seen: set[str] = set()
+
+    def add(self, data: bytes) -> str | None:
+        """Salva l'immagine e ne dà il nome. `None`: non serve (piccola, ripetuta, illeggibile)."""
+        digest = hashlib.sha1(data).hexdigest()
+        if digest in self._seen:
+            return None
+        try:
+            with Image.open(io.BytesIO(data)) as image:
+                width, height = image.size
+                extension = EXTENSIONS.get(image.format or "")
+        except Exception:  # Pillow lancia tipi diversi di eccezione sui file rovinati.
+            return None
+        if extension is None or min(width, height) < MIN_SIDE:
+            return None
+        self._seen.add(digest)
+        self.count += 1
+        name = f"img-{self.count:03d}.{extension}"
+        (self.folder / name).write_bytes(data)
+        return name
+
+    @staticmethod
+    def link(name: str) -> str:
+        return PLACEHOLDER + name
+
+
+def images_folder(target: Path) -> Path:
+    """Dove vanno le immagini di un risultato: una cartella accanto al file .md."""
+    return target.with_name(f"{target.stem}_immagini")
+
+
+def publish(store: AssetStore, target: Path, overwrite: bool) -> None:
+    """Sposta le immagini accanto al risultato e scrive i collegamenti definitivi.
+
+    `target` è il .md, oppure la cartella dei capitoli (le immagini vanno al suo interno).
+    """
+    if not store.count:
+        return
+    if target.is_dir():
+        folder, prefix, files = target / "immagini", "immagini/", sorted(target.glob("*.md"))
+    else:
+        folder = images_folder(target)
+        prefix, files = quote(folder.name) + "/", [target]
+    for path in files:
+        _replace_links(path, prefix)
+    if folder.exists() and overwrite:
+        shutil.rmtree(folder)
+    shutil.move(store.folder, folder)
+
+
+def _replace_links(path: Path, prefix: str) -> None:
+    temporary = path.with_name(path.name + ".tmp")
+    try:
+        with (
+            open(path, encoding="utf-8") as source,
+            open(temporary, "w", encoding="utf-8", newline="\n") as output,
+        ):
+            output.writelines(line.replace(PLACEHOLDER, prefix) for line in source)
+        os.replace(temporary, path)
+    finally:
+        temporary.unlink(missing_ok=True)

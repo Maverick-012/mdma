@@ -39,18 +39,18 @@ class PptxConverter:
 def _slides(source, presentation, document: Document) -> Iterator[str]:
     with reading(source):
         for number, slide in enumerate(presentation.slides, start=1):
-            text = _slide(number, slide, document.warnings)
+            text = _slide(number, slide, document.warnings, source.assets)
             document.done = number
             yield text
 
 
-def _slide(number, slide, warnings) -> str:
+def _slide(number, slide, warnings, store) -> str:
     title = slide.shapes.title
     heading = " ".join(title.text_frame.text.split()) if title is not None else ""
     parts = [f"## Slide {number}: {heading}\n\n" if heading else f"## Slide {number}\n\n"]
     for shape in _in_reading_order(slide.shapes):
         if title is None or shape.shape_id != title.shape_id:
-            parts.append(_shape(shape, number, warnings))
+            parts.append(_shape(shape, number, warnings, store))
     if slide.has_notes_slide:
         notes = slide.notes_slide.notes_text_frame
         text = notes.text.strip() if notes is not None else ""
@@ -65,9 +65,10 @@ def _in_reading_order(shapes):
     return sorted(shapes, key=lambda shape: (shape.top or 0, shape.left or 0))
 
 
-def _shape(shape, number, warnings) -> str:
+def _shape(shape, number, warnings, store) -> str:
     if shape.shape_type == MSO_SHAPE_TYPE.GROUP:
-        return "".join(_shape(inner, number, warnings) for inner in _in_reading_order(shape.shapes))
+        inner = _in_reading_order(shape.shapes)
+        return "".join(_shape(one, number, warnings, store) for one in inner)
     if shape.has_chart:
         return _chart(shape.chart, number, warnings)
     if shape.has_text_frame:
@@ -79,6 +80,10 @@ def _shape(shape, number, warnings) -> str:
         return markdown.table(rows[0], rows[1:])
     descriptions = shape._element.xpath("./*/p:cNvPr/@descr")
     description = " ".join(descriptions[0].split()) if descriptions else ""
+    if store is not None and shape.shape_type == MSO_SHAPE_TYPE.PICTURE:
+        if name := store.add(shape.image.blob):
+            label = description.replace("[", "(").replace("]", ")") or "Immagine"
+            return f"![{label}]({store.link(name)})\n\n"
     return f"[Immagine: {description}]\n\n" if description else ""
 
 

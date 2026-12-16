@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 from pathlib import Path
 
+from mdma.core.assets import AssetStore
 from mdma.core.errors import MissingFileError, NotAFileError, UnreadableFileError
 from mdma.core.options import Options
 
@@ -17,6 +18,8 @@ class Source:
     options: Options = Options()
     url: str | None = None
     """Per i link: in questo caso non c'è un file."""
+    assets: AssetStore | None = None
+    """Dove i convertitori mettono le immagini estratte. `None`: non si estraggono."""
 
 
 def inspect_source(path: Path, options: Options | None = None) -> Source:

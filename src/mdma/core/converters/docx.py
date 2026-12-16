@@ -13,6 +13,19 @@ from mdma.core.document import Document
 STYLE_MAP = "p[style-name='Title'] => h1:fresh"
 
 
+def _image_saver(store):
+    """Salva le immagini nell'archivio e dà a mammoth il collegamento da scrivere."""
+
+    def convert(image) -> dict:
+        if store is None:
+            return {"src": ""}
+        with image.open() as stream:
+            name = store.add(stream.read())
+        return {"src": store.link(name) if name else ""}
+
+    return convert
+
+
 class DocxConverter:
     extensions = (".docx",)
 
@@ -27,7 +40,7 @@ class DocxConverter:
             html = mammoth.convert_to_html(
                 readable,
                 style_map=STYLE_MAP,
-                convert_image=mammoth.images.img_element(lambda image: {"src": ""}),
+                convert_image=mammoth.images.img_element(_image_saver(source.assets)),
             ).value
             markdown = to_markdown(html)
         warnings: list[str] = []
