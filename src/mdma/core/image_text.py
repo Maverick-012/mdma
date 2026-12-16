@@ -33,13 +33,20 @@ class ImageText:
         try:
             lines = self._read(_for_ocr(image))
         except OcrError as error:
-            if not self._failed:
-                self._failed = True
-                self.warnings.append(
-                    f"Non sono riuscito a leggere il testo di alcune immagini. {error}"
-                )
-            return ""
+            return self._fail(str(error))
+        except Exception:
+            # Pillow lancia tipi diversi di eccezione su un'immagine rovinata o troncata: una
+            # sola immagine illeggibile non deve fermare la conversione dell'intero documento.
+            return self._fail("Qualche immagine è rovinata o in un formato che non so leggere.")
         return _quote(lines)
+
+    def _fail(self, detail: str) -> str:
+        if not self._failed:
+            self._failed = True
+            self.warnings.append(
+                f"Non sono riuscito a leggere il testo di alcune immagini. {detail}"
+            )
+        return ""
 
     def _read(self, picture: Image.Image) -> list[dict]:
         lines = self._engine.recognize(picture, self._languages)

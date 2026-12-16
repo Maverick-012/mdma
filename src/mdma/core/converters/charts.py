@@ -114,7 +114,24 @@ def _drawing_charts(archive, drawing_part) -> list[Chart]:
     return charts
 
 
+def label(chart: Chart) -> str:
+    """Per i messaggi: «il grafico «Vendite»», oppure «un grafico» se non ha titolo."""
+    return f"il grafico «{chart.title}»" if chart.title else "un grafico"
+
+
 def parse_chart(xml: bytes) -> Chart:
+    """Il grafico letto dall'XML. Se è fatto in modo imprevisto, un grafico vuoto.
+
+    Un grafico che non si capisce non deve far fallire l'intero documento: senza valori
+    verrà saltato, con un avviso.
+    """
+    try:
+        return _parse_chart(xml)
+    except (ET.ParseError, AttributeError, TypeError, KeyError, IndexError, ValueError):
+        return Chart(kind="", title="")
+
+
+def _parse_chart(xml: bytes) -> Chart:
     root = ET.fromstring(xml)
     plot = root.find(".//c:plotArea", NS)
     tags = [child.tag.rsplit("}", 1)[1] for child in plot]
@@ -173,10 +190,16 @@ def _ref(parent) -> Ref | None:
         cache = element.find("c:numCache", NS)
     if cache is None:
         return Ref(formula, None)
-    values = [""] * int(cache.find("c:ptCount", NS).get("val"))
-    for point in cache.iterfind("c:pt", NS):
-        values[int(point.get("idx"))] = point.findtext("c:v", default="", namespaces=NS)
-    return Ref(formula, values)
+    # Alcuni programmi non scrivono ptCount, o ne scrivono uno più piccolo dei punti.
+    points = {
+        int(point.get("idx")): point.findtext("c:v", default="", namespaces=NS)
+        for point in cache.iterfind("c:pt", NS)
+    }
+    declared = cache.find("c:ptCount", NS)
+    count = max(
+        int(declared.get("val")) if declared is not None else 0, max(points, default=-1) + 1
+    )
+    return Ref(formula, [points.get(index, "") for index in range(count)])
 
 
 def to_markdown(chart: Chart, lookup: Lookup | None = None) -> str:
@@ -248,7 +271,7 @@ def place_charts(text: str, charts: list[Chart], warnings: list[str]) -> str:
         result = to_markdown(chart)
         if not result:
             warnings.append(
-                f"Il grafico «{chart.title}» non ha valori che io possa leggere, "
+                f"{label(chart).capitalize()} non ha valori che io possa leggere, "
                 "quindi non l'ho convertito."
             )
         return f"\n\n{result.strip()}\n\n" if result else ""

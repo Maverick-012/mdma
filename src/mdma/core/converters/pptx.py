@@ -8,7 +8,7 @@ from pptx.oxml.ns import qn
 from pptx.text.text import _Run
 
 from mdma.core import markdown
-from mdma.core.converters.charts import parse_chart, to_markdown
+from mdma.core.converters.charts import label, parse_chart, to_markdown
 from mdma.core.converters.office import empty, reading
 from mdma.core.detect import Source
 from mdma.core.document import Document
@@ -92,7 +92,7 @@ def _chart(chart, number, warnings) -> str:
     text = to_markdown(parsed)
     if not text:
         warnings.append(
-            f"Slide {number}: il grafico «{parsed.title}» non ha valori che io possa leggere, "
+            f"Slide {number}: {label(parsed)} non ha valori che io possa leggere, "
             "quindi non l'ho convertito."
         )
     return text

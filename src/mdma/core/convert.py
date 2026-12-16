@@ -60,8 +60,11 @@ def convert_file(
     try:
         folder.mkdir(parents=True, exist_ok=True)
         if source.options.images:
+            # Nella cartella di output, non in quella temporanea del sistema: se il lavoro
+            # viene fermato di forza (come l'annullamento dal web) sparisce con la sua cartella.
             store = AssetStore(
-                Path(tempfile.mkdtemp(prefix="mdma-immagini-")), ImageText(source.options)
+                Path(tempfile.mkdtemp(dir=folder, prefix="mdma-immagini-", suffix=".tmp")),
+                ImageText(source.options),
             )
             source = dataclasses.replace(source, assets=store)
         document = converter.convert(source)

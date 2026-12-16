@@ -157,3 +157,12 @@ class TestAssetStore:
 
     def test_scarta_quello_che_non_e_un_immagine(self, tmp_path):
         assert AssetStore(tmp_path).add(b"non sono pixel") is None
+
+
+def test_la_cartella_temporanea_sta_dentro_quella_di_output(tmp_path):
+    # Se il lavoro viene fermato di forza, cancellando la cartella di output sparisce anche lei.
+    converter = FakeConverter()
+
+    out, _ = run(tmp_path, converter=converter)
+
+    assert converter.stores[0].folder.parent == out

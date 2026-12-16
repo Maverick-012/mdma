@@ -287,3 +287,86 @@ def test_foglio_con_solo_un_grafico(tmp_path, language):
         f"## {header[0]}\n\n### Grafico: {t['sezione'].rstrip('? ')}\n\nTipo: barre.\n\n"
         f"| Categoria | {header[1]} |\n| --- | --- |\n{rows}"
     )
+
+
+def test_cache_senza_ptcount_si_legge_lo_stesso():
+    xml = chart_xml("barChart", "T", "N", ["a", "b"], [1, 2]).replace(b'<c:ptCount val="2"/>', b"")
+
+    result = to_markdown(parse_chart(xml))
+
+    assert "| a | 1 |\n| b | 2 |" in result
+
+
+def test_valori_oltre_il_ptcount_si_leggono_lo_stesso():
+    xml = chart_xml("barChart", "T", "N", ["a", "b"], [1, 2]).replace(
+        b'<c:ptCount val="2"/>', b'<c:ptCount val="1"/>'
+    )
+
+    result = to_markdown(parse_chart(xml))
+
+    assert "| a | 1 |\n| b | 2 |" in result
+
+
+BROKEN_CHART = (
+    b'<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart">'
+    b"<c:chart/></c:chartSpace>"
+)
+
+
+def break_charts(path, folder):
+    """Sostituisce i grafici dell'archivio con uno senza area di tracciamento."""
+    with zipfile.ZipFile(path) as archive:
+        items = {item.filename: archive.read(item) for item in archive.infolist()}
+    for name in items:
+        if name.startswith(f"{folder}/charts/chart") and name.endswith(".xml"):
+            items[name] = BROKEN_CHART
+    with zipfile.ZipFile(path, "w") as archive:
+        for name, data in items.items():
+            archive.writestr(name, data)
+
+
+def test_grafico_rotto_in_excel_non_rovina_il_file(tmp_path):
+    source = tmp_path / "rotto.xlsx"
+    make_chart_workbook(source, TESTI["it"])
+    break_charts(source, "xl")
+    warnings = []
+
+    body = convert_body(source, tmp_path, on_warning=warnings.append)
+
+    assert "## Dati" in body and "Grafico" not in body
+    assert len(warnings) == 1 and "«Dati»" in warnings[0] and "grafico" in warnings[0]
+
+
+def test_grafico_rotto_in_word_non_rovina_il_file(tmp_path):
+    t = TESTI["it"]
+    source = tmp_path / "rotto.docx"
+    make_docx_with_chart(source, t)
+    break_charts(source, "word")
+    warnings = []
+
+    body = convert_body(source, tmp_path, on_warning=warnings.append)
+
+    assert t["sezione"] in body and t["note"] in body and "Grafico" not in body
+    assert len(warnings) == 1 and "grafico" in warnings[0].lower()
+
+
+def test_grafico_rotto_in_powerpoint_non_rovina_il_file(tmp_path):
+    t = TESTI["it"]
+    source = tmp_path / "rotto.pptx"
+    presentation = pptx.Presentation()
+    slide = presentation.slides.add_slide(presentation.slide_layouts[5])
+    slide.shapes.title.text = t["sezione"]
+    data = CategoryChartData()
+    data.categories = t["punti"]
+    data.add_series("Serie", (1, 2))
+    slide.shapes.add_chart(
+        XL_CHART_TYPE.COLUMN_CLUSTERED, Inches(1), Inches(2), Inches(6), Inches(4), data
+    )
+    presentation.save(source)
+    break_charts(source, "ppt")
+    warnings = []
+
+    body = convert_body(source, tmp_path, on_warning=warnings.append)
+
+    assert body == f"## Slide 1: {t['sezione']}\n"
+    assert len(warnings) == 1 and "Slide 1" in warnings[0]

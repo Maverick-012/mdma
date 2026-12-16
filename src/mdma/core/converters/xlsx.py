@@ -10,7 +10,7 @@ import openpyxl
 from openpyxl.utils import column_index_from_string
 
 from mdma.core import markdown
-from mdma.core.converters.charts import sheet_charts, to_markdown
+from mdma.core.converters.charts import label, sheet_charts, to_markdown
 from mdma.core.converters.office import empty, reading
 from mdma.core.detect import Source
 from mdma.core.document import Document
@@ -89,7 +89,7 @@ def _chart_blocks(workbook, title, charts, warnings) -> Iterator[str]:
             yield text
         else:
             warnings.append(
-                f"Foglio «{title}»: il grafico «{chart.title}» non ha valori che io possa "
+                f"Foglio «{title}»: {label(chart)} non ha valori che io possa "
                 "leggere, quindi non l'ho convertito. Apri il file con Excel e salvalo per "
                 "avere i valori."
             )

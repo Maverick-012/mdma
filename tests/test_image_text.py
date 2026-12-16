@@ -1,5 +1,7 @@
 """Il testo scritto dentro le immagini dei documenti, letto con l'OCR."""
 
+import zipfile
+
 import docx
 import pptx
 import pytest
@@ -135,3 +137,45 @@ def test_testo_dentro_un_immagine_di_pdf(tmp_path):
 
     assert LABEL in body
     assert_has(body, LIBRI["en"]["pagine"][0][0])
+
+
+class SilentEngine:
+    """Un motore OCR finto, sempre disponibile, che non legge mai niente."""
+
+    name = "Finto"
+
+    def is_available(self):
+        return True
+
+    def languages(self):
+        return {"it", "en", "fr", "de"}
+
+    def install_help(self):
+        return ""
+
+    def recognize(self, image, languages):
+        return []
+
+
+def test_immagine_rovinata_non_ferma_la_conversione(tmp_path, monkeypatch):
+    monkeypatch.setattr("mdma.core.image_text.default_engine", SilentEngine)
+    picture = tmp_path / "a.png"
+    Image.effect_noise((200, 200), 80).save(picture)
+    document = docx.Document()
+    document.add_paragraph("Testo prima")
+    document.add_picture(str(picture))
+    document.add_paragraph("Testo dopo")
+    source = tmp_path / "troncata.docx"
+    document.save(source)
+    with zipfile.ZipFile(source) as archive:
+        items = {item.filename: archive.read(item) for item in archive.infolist()}
+    items["word/media/image1.png"] = items["word/media/image1.png"][:1000]
+    with zipfile.ZipFile(source, "w") as archive:
+        for name, data in items.items():
+            archive.writestr(name, data)
+    warnings = []
+
+    _, body = convert(source, tmp_path, on_warning=warnings.append)
+
+    assert body == "Testo prima\n\n![Immagine](troncata_immagini/img-001.png)\n\nTesto dopo\n"
+    assert len(warnings) == 1 and "immagini" in warnings[0]
