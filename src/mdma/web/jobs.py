@@ -11,6 +11,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from mdma.core.assets import images_folder
 from mdma.core.convert import convert_file
 from mdma.core.errors import MdmaError
 from mdma.core.names import safe_name
@@ -43,8 +44,14 @@ def convert_worker(path: Path | str, output_dir: Path, pipe, options: Options) -
             on_warning=lambda text: pipe.send(("warning", text)),
             on_progress=lambda done, total: pipe.send(("progress", done, total)),
         )
-        # Una cartella di capitoli si scarica compressa.
-        pipe.send(("done", f"{result.name}.zip" if result.is_dir() else result.name))
+        # Una cartella di capitoli, o un file con le sue immagini, si scarica compressa.
+        if result.is_dir():
+            name = f"{result.name}.zip"
+        elif images_folder(result).is_dir():
+            name = f"{result.stem}.zip"
+        else:
+            name = result.name
+        pipe.send(("done", name))
     except MdmaError as error:
         pipe.send(("error", str(error)))
     except Exception as error:
@@ -78,6 +85,22 @@ class Job:
         return [
             (path, path.relative_to(output).as_posix()) for path in sorted(output.rglob("*.md"))
         ]
+
+    @property
+    def files(self) -> list[tuple[Path, str]]:
+        """Tutti i file prodotti (anche le immagini), con il nome che avranno nello ZIP."""
+        output = self.folder / "uscita"
+        return [
+            (path, path.relative_to(output).as_posix())
+            for path in sorted(output.rglob("*"))
+            if path.is_file()
+        ]
+
+    @property
+    def has_sibling_images(self) -> bool:
+        return any(
+            "/" in inside and inside.split("/")[0].endswith("_immagini") for _, inside in self.files
+        )
 
     @property
     def preview_path(self) -> Path:

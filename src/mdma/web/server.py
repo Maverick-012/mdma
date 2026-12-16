@@ -79,7 +79,9 @@ def create_app(manager: JobManager) -> FastAPI:
     def formats():
         return {"extensions": sorted(e for c in CONVERTERS for e in c.extensions)}
 
-    def read_options(language: str, ocr: str, pages: str, split: bool, tokens: str) -> Options:
+    def read_options(
+        language: str, ocr: str, pages: str, split: bool, tokens: str, images: bool = True
+    ) -> Options:
         try:
             languages = parse_languages(language)
             max_tokens = parse_tokens(tokens or None)
@@ -93,6 +95,7 @@ def create_app(manager: JobManager) -> FastAPI:
             pages=pages.strip() or None,
             split=split,
             max_tokens=max_tokens,
+            images=images,
         )
 
     @app.post("/api/youtube", status_code=201)
@@ -120,8 +123,9 @@ def create_app(manager: JobManager) -> FastAPI:
         pages: str = "",
         split: bool = False,
         tokens: str = "",
+        images: bool = True,
     ):
-        options = read_options(language, ocr, pages, split, tokens)
+        options = read_options(language, ocr, pages, split, tokens, images)
         job = manager.new_job(name, options)
         try:
             # Il corpo della richiesta è il file: arriva e si scrive a blocchi.
@@ -162,7 +166,15 @@ def create_app(manager: JobManager) -> FastAPI:
         with open(handle, "wb") as output, zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED) as z:
             for job in jobs:
                 folders: dict[str, str] = {}
-                for path, inside in job.results:
+                # Con più file insieme i nomi possono ripetersi: il .md rinominato non
+                # troverebbe più la sua cartella di immagini, quindi stanno insieme.
+                nested = None
+                if len(jobs) > 1 and job.has_sibling_images:
+                    nested = _unique(Path(job.output).stem, used)
+                for path, inside in job.files:
+                    if nested:
+                        z.write(path, f"{nested}/{inside}")
+                        continue
                     folder, slash, rest = inside.partition("/")
                     if slash:
                         if folder not in folders:

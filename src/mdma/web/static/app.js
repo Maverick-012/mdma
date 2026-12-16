@@ -279,6 +279,7 @@ function leggiOpzioni() {
     ocr: $("ocr").value,
     pages: $("pagine").value,
     split: $("dividi").checked,
+    images: $("immagini").checked,
     tokens: $("blocchi").checked ? $("token").value || "6000" : "",
   };
 }

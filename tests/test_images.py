@@ -12,6 +12,7 @@ from PIL import Image
 from pptx.util import Inches
 from test_office import LANGUAGES
 
+from mdma import cli
 from mdma.core.convert import convert_file
 from mdma.core.options import Options
 
@@ -210,3 +211,34 @@ def test_immagine_a_pagina_intera_di_un_pdf_non_si_estrae(tmp_path):
 
     assert "![" not in body
     assert [p.name for p in out.iterdir()] == ["pagina.md"]
+
+
+def docx_with_picture(path):
+    document = docx.Document()
+    document.add_paragraph("Testo")
+    document.add_picture(str(png_file(path.with_suffix(".png"))))
+    document.save(path)
+    return path
+
+
+def test_riga_di_comando_estrae_le_immagini_per_impostazione_predefinita(tmp_path, capsys):
+    source = docx_with_picture(tmp_path / "doc.docx")
+
+    assert cli.main([str(source), "-o", str(tmp_path / "out")]) == 0
+
+    assert (tmp_path / "out" / "doc_immagini" / "img-001.png").exists()
+    assert "Fatto:" in capsys.readouterr().out
+
+
+def test_riga_di_comando_senza_immagini(tmp_path):
+    source = docx_with_picture(tmp_path / "doc.docx")
+
+    assert cli.main([str(source), "-o", str(tmp_path / "out"), "--senza-immagini"]) == 0
+
+    assert [p.name for p in (tmp_path / "out").iterdir()] == ["doc.md"]
+
+
+def test_l_aiuto_della_riga_di_comando_parla_delle_immagini(capsys):
+    cli.main(["--help"])
+
+    assert "--senza-immagini" in capsys.readouterr().out

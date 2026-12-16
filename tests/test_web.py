@@ -1,13 +1,17 @@
 import io
 import os
+import re
 import time
 import zipfile
 from pathlib import Path
+from urllib.parse import unquote
 
+import docx
 import pytest
 import web_workers
 from fastapi.testclient import TestClient
 from fixtures.genera import TESTI
+from test_images import png_file
 
 from mdma.web.jobs import JobManager, remove_stale_workdirs, safe_name
 from mdma.web.server import create_app
@@ -269,3 +273,64 @@ def test_la_pagina_offre_le_opzioni(client):
 
     for expected in ('id="lingua"', 'id="ocr"', 'id="pagine"', "Tedesco"):
         assert expected in page
+
+
+def docx_with_picture(path, alt="Grafico", color="red"):
+    document = docx.Document()
+    document.add_paragraph("Testo")
+    picture = document.add_picture(str(png_file(path.with_suffix(".png"), color)))
+    picture._inline.docPr.set("descr", alt)
+    document.save(path)
+    return path.read_bytes()
+
+
+def test_documento_con_immagini_si_scarica_in_zip(client, tmp_path):
+    content = docx_with_picture(tmp_path / "doc.docx")
+    job_id = upload(client, "doc.docx", content)
+
+    job = wait(client, job_id)
+
+    assert job["state"] == "done", job
+    assert job["output"] == "doc.zip"
+    response = client.get(f"/api/jobs/{job_id}/download")
+    assert response.headers["content-type"] == "application/zip"
+    with zipfile.ZipFile(io.BytesIO(response.content)) as archive:
+        assert sorted(archive.namelist()) == ["doc.md", "doc_immagini/img-001.png"]
+        assert "![Grafico](doc_immagini/img-001.png)" in archive.read("doc.md").decode()
+
+
+def test_immagini_disattivate_dalla_pagina_scarica_il_solo_md(client, tmp_path):
+    content = docx_with_picture(tmp_path / "doc.docx")
+    response = client.post(
+        "/api/jobs", params={"name": "doc.docx", "images": "false"}, content=content
+    )
+
+    job = wait(client, response.json()["id"])
+
+    assert job["output"] == "doc.md"
+    assert "[Immagine: Grafico]" in client.get(f"/api/jobs/{job['id']}/download").text
+
+
+def test_zip_di_piu_file_con_lo_stesso_nome_tiene_validi_i_collegamenti(client, tmp_path):
+    ids = [
+        upload(client, "a.docx", docx_with_picture(tmp_path / "a.docx", "Uno", "red")),
+        upload(client, "a.docx", docx_with_picture(tmp_path / "a.docx", "Due", "blue")),
+    ]
+    for job_id in ids:
+        assert wait(client, job_id)["state"] == "done"
+
+    response = client.get("/api/download.zip", params={"id": ids})
+
+    with zipfile.ZipFile(io.BytesIO(response.content)) as archive:
+        names = set(archive.namelist())
+        markdown_files = [name for name in names if name.endswith(".md")]
+        assert len(markdown_files) == 2
+        for name in markdown_files:
+            folder = name.rpartition("/")[0]
+            link = re.search(r"\]\(([^)]+\.png)\)", archive.read(name).decode()).group(1)
+            assert (f"{folder}/{unquote(link)}" if folder else unquote(link)) in names
+
+
+def test_la_pagina_ha_la_casella_delle_immagini(client):
+    assert 'id="immagini"' in client.get("/").text
+    assert "images" in client.get("/static/app.js").text

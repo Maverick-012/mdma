@@ -26,6 +26,7 @@ Opzioni:
   --lingua LINGUE          it, en, fr, de (anche più di una: it,en); predefinito: auto
   --ocr MODO               auto (predefinito), si (tutte le pagine), no
   --pagine INTERVALLO      solo alcune pagine di un PDF, per esempio 1-10,15
+  --senza-immagini         non estrae le immagini dei documenti (e il testo che contengono)
   --help                   mostra questo aiuto
 """
 
@@ -49,6 +50,7 @@ def convert(
     ocr: Annotated[str, typer.Option("--ocr")] = "auto",
     pages: Annotated[str | None, typer.Option("--pagine")] = None,
     split: Annotated[bool, typer.Option("--dividi")] = False,
+    no_images: Annotated[bool, typer.Option("--senza-immagini")] = False,
     chunks: Annotated[bool, typer.Option("--blocchi")] = False,
     tokens: Annotated[str | None, typer.Option("--token")] = None,
     show_help: Annotated[bool, typer.Option("--help", callback=_show_help, is_eager=True)] = False,
@@ -61,6 +63,7 @@ def convert(
             ocr=OCR_CHOICES[ocr.lower()],
             pages=pages,
             split=split,
+            images=not no_images,
             max_tokens=parse_tokens(tokens) or (DEFAULT_TOKENS if chunks else None),
         )
         destination = convert_file(

@@ -114,6 +114,7 @@ in quel caso chiedi a chi lo amministra.
 | **Lettura delle scansioni (OCR)** | *Solo dove serve* va quasi sempre bene. |
 | **Pagine del PDF** | Per convertirne solo alcune, per esempio `1-10`. Utile per provare. |
 | **Un file per capitolo** | Divide un libro in più file, con un indice. |
+| **Estrai le immagini** | Salva le immagini dei documenti e legge il testo che contengono. Toglila se ti serve solo il testo. |
 | **Dividi in blocchi per AI** | Più file di dimensione adatta a un assistente AI. La dimensione è in *token* ed è una stima. |
 
 ### Libri grandi e scansioni
@@ -127,6 +128,13 @@ manca. Se premi **Annulla** e poi **Riprova**, MDMA riprende dalle pagine già l
 - I **grafici** di Excel, PowerPoint e Word diventano una tabella con i loro valori. Se il file
   non li contiene (succede con alcuni file generati da programmi), MDMA lo segnala con un avviso:
   aprilo con Excel e salvalo di nuovo.
+- Le **immagini** di Word, PowerPoint, ePub e PDF vengono salvate in una cartella accanto al
+  file `.md` (per esempio `rapporto_immagini`), con un collegamento nel testo. Se contengono
+  scritte, MDMA le legge e le riporta sotto l'immagine, come citazione. Per questo serve
+  Tesseract: se manca, le immagini si salvano lo stesso e ricevi un avviso. Nella pagina web
+  il risultato si scarica in un file ZIP che contiene il `.md` e la cartella delle immagini.
+  Le icone piccole e le immagini ripetute (come un logo su ogni pagina) vengono ignorate. Nei
+  PDF le immagini compaiono dopo il testo della loro pagina, non nel punto esatto.
 - Una scansione storta o sbiadita dà un risultato peggiore.
 - I PDF protetti da password e gli ePub con protezione DRM non si possono convertire.
 - Per YouTube servono i sottotitoli del video. Quelli automatici contengono errori, e le
@@ -156,7 +164,8 @@ Dopo il primo avvio puoi usare MDMA anche senza browser. Nella cartella del prog
 .venv/bin/python -m mdma.cli documento.pdf              (Mac e Linux)
 ```
 
-Scrivi `--help` al posto del nome del file per vedere tutte le opzioni. Il link di un video va
+Scrivi `--help` al posto del nome del file per vedere tutte le opzioni. Con
+`--senza-immagini` le immagini non vengono estratte. Il link di un video va
 messo tra virgolette.
 
 ---
