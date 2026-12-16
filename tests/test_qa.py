@@ -105,15 +105,28 @@ def test_token_vuoto_dalla_riga_di_comando(tmp_path, capsys):
 # QA-4: opzioni dei PDF su altri formati
 
 
-@pytest.mark.parametrize("options", [Options(pages="7"), Options(ocr="force"), Options(ocr="off")])
-def test_avvisa_se_le_opzioni_dei_pdf_non_valgono(tmp_path, options):
+def test_avvisa_se_l_opzione_delle_pagine_non_vale(tmp_path):
+    warnings = []
+
+    convert_file(
+        FIXTURES / "it.docx",
+        output_dir=tmp_path,
+        options=Options(pages="7"),
+        on_warning=warnings.append,
+    )
+
+    assert len(warnings) == 1 and "solo per i PDF" in warnings[0]
+
+
+@pytest.mark.parametrize("options", [Options(ocr="force"), Options(ocr="off")])
+def test_l_opzione_ocr_vale_anche_per_le_immagini_dei_documenti(tmp_path, options):
     warnings = []
 
     convert_file(
         FIXTURES / "it.docx", output_dir=tmp_path, options=options, on_warning=warnings.append
     )
 
-    assert len(warnings) == 1 and "solo per i PDF" in warnings[0]
+    assert warnings == []
 
 
 @pytest.mark.parametrize(

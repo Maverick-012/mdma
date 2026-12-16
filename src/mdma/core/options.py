@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from mdma.core.errors import InvalidOptionError
 
 LANGUAGES = ("it", "en", "fr", "de")
+LANGUAGE_NAMES = {"it": "italiano", "en": "inglese", "fr": "francese", "de": "tedesco"}
 OCR_MODES = ("auto", "force", "off")
 DEFAULT_TOKENS = 6000
 MIN_TOKENS = 500

@@ -6,6 +6,8 @@ from mdma.core.assets import PLACEHOLDER
 
 
 class _Markdown(MarkdownConverter):
+    store = None
+
     def convert_a(self, el, text, parent_tags):
         # I collegamenti interni (indice, note, altri capitoli) non hanno una destinazione.
         href = el.get("href", "")
@@ -26,10 +28,13 @@ class _Markdown(MarkdownConverter):
         if source.startswith(PLACEHOLDER):
             # Le parentesi quadre chiuderebbero il testo del collegamento prima del tempo.
             label = description.replace("[", "(").replace("]", ")") or "Immagine"
-            return f"![{label}]({source})"
+            text = f"![{label}]({source})"
+            block = self.store.text_block(source[len(PLACEHOLDER) :]) if self.store else ""
+            return f"{text}\n\n{block.rstrip()}\n\n" if block else text
         return f"[Immagine: {description}]" if description else ""
 
 
-def to_markdown(html: str) -> str:
+def to_markdown(html: str, store=None) -> str:
     converter = _Markdown(heading_style="ATX", bullets="-", table_infer_header=True)
+    converter.store = store
     return converter.convert(html).strip()

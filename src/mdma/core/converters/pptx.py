@@ -83,7 +83,7 @@ def _shape(shape, number, warnings, store) -> str:
     if store is not None and shape.shape_type == MSO_SHAPE_TYPE.PICTURE:
         if name := store.add(shape.image.blob):
             label = description.replace("[", "(").replace("]", ")") or "Immagine"
-            return f"![{label}]({store.link(name)})\n\n"
+            return f"![{label}]({store.link(name)})\n\n{store.text_block(name)}"
     return f"[Immagine: {description}]\n\n" if description else ""
 
 

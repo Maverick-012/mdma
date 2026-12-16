@@ -25,7 +25,7 @@ from mdma.core.errors import CorruptFileError, EmptyFileError, OcrUnavailableErr
 from mdma.core.headings import count_numbered, mark_headings
 from mdma.core.language import detect_language
 from mdma.core.ocr import default_engine
-from mdma.core.options import LANGUAGES, parse_pages
+from mdma.core.options import LANGUAGE_NAMES, LANGUAGES, parse_pages
 from mdma.core.pdf_text import page_elements
 from mdma.core.reflow import fix_spacing, is_noise, join_lines, merge_broken
 from mdma.core.scan import split_spread
@@ -40,7 +40,7 @@ FULL_PAGE = 0.8
 MAX_PIXELS = 30_000_000
 SAMPLES = 5
 NUMBERED_BOOK = 3
-NAMES = {"it": "italiano", "en": "inglese", "fr": "francese", "de": "tedesco"}
+NAMES = LANGUAGE_NAMES
 # Cambiare quando cambia il modo di leggere le pagine: invalida quelle già salvate.
 READER_VERSION = 3
 
@@ -324,7 +324,7 @@ def _images(pdf, number: int, store) -> Iterator[str]:
             except Exception:  # immagini con codifiche che pdfium non sa leggere
                 continue
             if name := store.add(buffer.getvalue()):
-                yield f"![Immagine]({store.link(name)})\n\n"
+                yield f"![Immagine]({store.link(name)})\n\n{store.text_block(name)}"
     finally:
         page.close()
 

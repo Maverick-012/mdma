@@ -213,7 +213,7 @@ def _chapter(data: bytes, entries: list[Entry], has_toc: bool, archive=None, pat
     )
     if has_toc and has_content:
         _apply_chapters(soup, body, entries)
-    return to_markdown(body.decode_contents()) if has_content else ""
+    return to_markdown(body.decode_contents(), store) if has_content else ""
 
 
 def _blocks(source: Source, book: Book, document: Document) -> Iterator[str]:

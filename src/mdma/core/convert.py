@@ -11,6 +11,7 @@ from mdma.core.assets import AssetStore, images_folder, publish
 from mdma.core.converters.youtube import link_problem, looks_like_link, video_url
 from mdma.core.detect import Source, inspect_source
 from mdma.core.errors import DestinationExistsError, OutputError, UnsupportedFormatError
+from mdma.core.image_text import ImageText
 from mdma.core.options import Options
 from mdma.core.registry import Registry, default_registry
 from mdma.core.split import (
@@ -59,16 +60,14 @@ def convert_file(
     try:
         folder.mkdir(parents=True, exist_ok=True)
         if source.options.images:
-            store = AssetStore(Path(tempfile.mkdtemp(prefix="mdma-immagini-")))
+            store = AssetStore(
+                Path(tempfile.mkdtemp(prefix="mdma-immagini-")), ImageText(source.options)
+            )
             source = dataclasses.replace(source, assets=store)
         document = converter.convert(source)
         options = source.options
-        if (options.pages or options.ocr != "auto") and not getattr(
-            converter, "reads_pages", False
-        ):
-            document.warnings.append(
-                "Le opzioni sulle pagine e sull'OCR valgono solo per i PDF: le ho ignorate."
-            )
+        if options.pages and not getattr(converter, "reads_pages", False):
+            document.warnings.append("L'opzione sulle pagine vale solo per i PDF: l'ho ignorata.")
         if len(source.options.languages) == 1:
             document.language = source.options.languages[0]
         if not source.path:
@@ -90,6 +89,8 @@ def convert_file(
     finally:
         if store:
             shutil.rmtree(store.folder, ignore_errors=True)
+    if store:
+        document.warnings.extend(store.warnings)
     for action in document.on_saved:
         action()
     if on_warning:

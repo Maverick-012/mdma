@@ -20,8 +20,10 @@ EXTENSIONS = {"PNG": "png", "JPEG": "jpg", "GIF": "gif", "WEBP": "webp"}
 
 
 class AssetStore:
-    def __init__(self, folder: Path) -> None:
+    def __init__(self, folder: Path, text=None) -> None:
         self.folder = folder
+        self.text = text
+        """Chi legge il testo dentro le immagini (`ImageText`), o `None`."""
         self.count = 0
         self._seen: set[str] = set()
 
@@ -47,6 +49,17 @@ class AssetStore:
     @staticmethod
     def link(name: str) -> str:
         return PLACEHOLDER + name
+
+    def text_block(self, name: str) -> str:
+        """Il testo scritto nell'immagine, già in Markdown («» se non c'è o non si legge)."""
+        if self.text is None:
+            return ""
+        with Image.open(self.folder / name) as image:
+            return self.text.block(image)
+
+    @property
+    def warnings(self) -> list[str]:
+        return self.text.warnings if self.text else []
 
 
 def images_folder(target: Path) -> Path:

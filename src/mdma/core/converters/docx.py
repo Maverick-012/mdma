@@ -42,7 +42,7 @@ class DocxConverter:
                 style_map=STYLE_MAP,
                 convert_image=mammoth.images.img_element(_image_saver(source.assets)),
             ).value
-            markdown = to_markdown(html)
+            markdown = to_markdown(html, source.assets)
         warnings: list[str] = []
         markdown = place_charts(markdown, charts, warnings) if charts else markdown
         if not markdown:
